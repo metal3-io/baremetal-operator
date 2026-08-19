@@ -448,7 +448,11 @@ func WaitForBmhInPowerState(ctx context.Context, input WaitForBmhInPowerStateInp
 }
 
 func BuildKustomizeManifest(source string) ([]byte, error) {
-	kustomizer := krusty.MakeKustomizer(krusty.MakeDefaultOptions())
+	// Use kubectl's ordering so that ConfigMaps and Secrets are applied
+	// before the Deployments that consume them.
+	opts := krusty.MakeDefaultOptions()
+	opts.Reorder = krusty.ReorderOptionLegacy
+	kustomizer := krusty.MakeKustomizer(opts)
 	fSys := filesys.MakeFsOnDisk()
 	resources, err := kustomizer.Run(fSys, source)
 	if err != nil {

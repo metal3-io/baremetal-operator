@@ -69,6 +69,8 @@ intervals:
   hostclaims/wait-deleted: [ "30s", "10ms" ]
   networking/wait-hna-deleted: [ "30s", "500ms" ]
   default/wait-dataimage-attached: [ "1m", "1s" ]
+  hdp/wait-associated: [ "10s", "1s" ]
+  hdp/wait-deleted: [ "5s", "10ms" ]
 
 bmoUpgradeSpecs:
 - deployIronic: false

@@ -9,7 +9,9 @@
 #   plugin-author      fresh git repo with its own go.mod, builds demo .so
 #                      against BMO via replace directives (the closest
 #                      reproduction of an external author depending on BMO)
-#   plugin-load-tester runs plugin-load-test against the .so, build fails on
+#   anaconda-builder   builds the in-repo anaconda plugin, a full provisioner
+#                      in its own module with a dependency BMO does not have
+#   plugin-load-tester runs plugin-load-test against each .so, build fails on
 #                      any error
 #
 # The author stage keeps BMO at /bmo-src, not bmo-builder's /bmo, so this build
@@ -66,8 +68,23 @@ RUN GOOS=linux GOARCH=${ARCH} \
     go build -buildmode=plugin $(/bmo-src/hack/plugin-build-flags.sh /bmo-src "${MODULE_VERSION}") -ldflags "${LDFLAGS}" \
     -o /out/demo-provisioner.so .
 
+# Its own module under test/, so its gofish dependency stays out of BMO's
+# graph. Derived from bmo-builder to compile against the same /bmo checkout
+# the binary was built from, which is what makes the recorded paths agree.
+FROM bmo-builder AS anaconda-builder
+ARG ARCH=amd64
+ARG LDFLAGS=-s -w
+WORKDIR /bmo/test/anaconda
+RUN GOOS=linux GOARCH=${ARCH} \
+    go build -buildmode=plugin -ldflags "${LDFLAGS}" \
+    -o /out/anaconda-provisioner.so ./plugin/
+
 FROM $BUILD_IMAGE AS plugin-load-tester
 COPY --from=bmo-builder /out/baremetal-operator /usr/local/bin/baremetal-operator
 COPY --from=bmo-builder /out/plugin-load-test /usr/local/bin/plugin-load-test
 COPY --from=plugin-author /out/demo-provisioner.so /plugins/demo-provisioner.so
+COPY --from=anaconda-builder /out/anaconda-provisioner.so /plugins/anaconda-provisioner.so
 RUN /usr/local/bin/plugin-load-test /plugins/demo-provisioner.so demo healthy
+# No GetHealth assertion, the harness passes a zero HostData so there is no
+# BMC address to reach and it returns "".
+RUN /usr/local/bin/plugin-load-test /plugins/anaconda-provisioner.so anaconda

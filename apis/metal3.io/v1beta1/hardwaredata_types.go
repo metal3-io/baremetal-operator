@@ -60,20 +60,22 @@ const (
 type CPU struct {
 	// arch is the CPU architecture, e.g. "x86_64".
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	Arch string `json:"arch,omitempty"`
 	// model is the CPU model name.
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	Model string `json:"model,omitempty"`
 	// clockMegahertz is the CPU clock speed in megahertz.
 	// +optional
-	ClockMegahertz ClockSpeed `json:"clockMegahertz,omitempty"`
+	ClockMegahertz ClockSpeed `json:"clockMegahertz,omitempty"` //nolint:kubeapilinter // zero is a valid value; v1alpha1 uses a non-pointer field, so a pointer would not round-trip
 	// flags is the list of CPU flags.
 	// +optional
 	// +listType=atomic
 	Flags []string `json:"flags,omitempty"`
 	// threadCount is the number of CPU threads.
 	// +optional
-	ThreadCount int32 `json:"threadCount,omitempty"`
+	ThreadCount int32 `json:"threadCount,omitempty"` //nolint:kubeapilinter // zero is a valid value; v1alpha1 uses a non-pointer field, so a pointer would not round-trip
 }
 
 // Storage describes one storage device (disk, SSD, etc.) on the host.
@@ -82,6 +84,7 @@ type Storage struct {
 	// "/dev/disk/by-path/pci-0000:01:00.0-scsi-0:2:0:0". This will be a name
 	// that is stable across reboots if one is available.
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	Name string `json:"name,omitempty"`
 
 	// alternateNames is a list of alternate Linux device names of the disk, e.g. "/dev/sda".
@@ -96,7 +99,7 @@ type Storage struct {
 	// prefer using 'Type' field instead, this field
 	// will be deprecated eventually.
 	// +optional
-	Rotational bool `json:"rotational,omitempty"`
+	Rotational bool `json:"rotational,omitempty"` //nolint:kubeapilinter // zero is a valid value; v1alpha1 uses a non-pointer field, so a pointer would not round-trip
 
 	// type is the device type, one of: HDD, SSD, NVME.
 	// +optional
@@ -105,34 +108,41 @@ type Storage struct {
 
 	// sizeBytes is the size of the disk in Bytes
 	// +optional
-	SizeBytes Capacity `json:"sizeBytes,omitempty"`
+	SizeBytes Capacity `json:"sizeBytes,omitempty"` //nolint:kubeapilinter // zero is a valid value; v1alpha1 uses a non-pointer field, so a pointer would not round-trip
 
 	// vendor is the name of the vendor of the device
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	Vendor string `json:"vendor,omitempty"`
 
 	// model is the hardware model of the device.
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	Model string `json:"model,omitempty"`
 
 	// serialNumber is the serial number of the device
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	SerialNumber string `json:"serialNumber,omitempty"`
 
 	// wwn is the WWN of the device
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	WWN string `json:"wwn,omitempty"`
 
 	// wwnVendorExtension is the WWN Vendor extension of the device
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	WWNVendorExtension string `json:"wwnVendorExtension,omitempty"`
 
 	// wwnWithExtension is the WWN with the extension
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	WWNWithExtension string `json:"wwnWithExtension,omitempty"`
 
 	// hctl is the SCSI location of the device
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	HCTL string `json:"hctl,omitempty"`
 }
 
@@ -146,10 +156,11 @@ type VLANID int32
 type VLAN struct {
 	// id is the VLAN ID.
 	// +optional
-	ID VLANID `json:"id,omitempty"`
+	ID VLANID `json:"id,omitempty"` //nolint:kubeapilinter // zero is a valid value; v1alpha1 uses a non-pointer field, so a pointer would not round-trip
 
 	// name is the VLAN name.
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	Name string `json:"name,omitempty"`
 }
 
@@ -157,14 +168,17 @@ type VLAN struct {
 type LLDP struct {
 	// switchID is the switch chassis ID from LLDP
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	SwitchID string `json:"switchID,omitempty"`
 
 	// portID is the switch port ID from LLDP
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	PortID string `json:"portID,omitempty"`
 
 	// switchSystemName is the switch system name from LLDP
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	SwitchSystemName string `json:"switchSystemName,omitempty"`
 }
 
@@ -172,30 +186,35 @@ type LLDP struct {
 type NIC struct {
 	// name is the name of the network interface, e.g. "en0"
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	Name string `json:"name,omitempty"`
 
 	// vendor is the PCI vendor ID of the NIC, e.g. "0x8086"
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	Vendor string `json:"vendor,omitempty"`
 
 	// deviceID is the PCI device ID of the NIC, e.g. "0x1572"
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	DeviceID string `json:"deviceID,omitempty"`
 
 	// mac is the device MAC address.
 	// +optional
 	// +kubebuilder:validation:Pattern=`[0-9a-fA-F]{2}(:[0-9a-fA-F]{2}){5}`
+	// +kubebuilder:validation:MinLength=17
 	MAC string `json:"mac,omitempty"`
 
 	// ip is the IP address of the interface. This will be an IPv4 or IPv6 address
 	// if one is present.  If both IPv4 and IPv6 addresses are present in a
 	// dual-stack environment, two nics will be output, one with each IP.
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	IP string `json:"ip,omitempty"`
 
 	// speedGbps is the speed of the device in Gigabits per second
 	// +optional
-	SpeedGbps int32 `json:"speedGbps,omitempty"`
+	SpeedGbps int32 `json:"speedGbps,omitempty"` //nolint:kubeapilinter // zero is a valid value; v1alpha1 uses a non-pointer field, so a pointer would not round-trip
 
 	// vlans is the list of available VLANs.
 	// +optional
@@ -205,11 +224,11 @@ type NIC struct {
 	// vlanId is the untagged VLAN ID
 	// +optional
 	//nolint:tagliatelle
-	VLANID VLANID `json:"vlanId,omitempty"`
+	VLANID VLANID `json:"vlanId,omitempty"` //nolint:kubeapilinter // zero is a valid value; v1alpha1 uses a non-pointer field, so a pointer would not round-trip
 
 	// pxe indicates whether the NIC is PXE bootable.
 	// +optional
-	PXE bool `json:"pxe,omitempty"`
+	PXE bool `json:"pxe,omitempty"` //nolint:kubeapilinter // zero is a valid value; v1alpha1 uses a non-pointer field, so a pointer would not round-trip
 
 	// lldp data for this interface
 	// +optional
@@ -217,11 +236,13 @@ type NIC struct {
 
 	// pciAddress is the NIC PCI address
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	PCIAddress string `json:"pciAddress,omitempty"`
 
 	// infinibandClientID is the InfiniBand client ID of the interface, as discovered by Ironic.
 	// Only set for InfiniBand interfaces.
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	InfinibandClientID string `json:"infinibandClientID,omitempty"`
 }
 
@@ -229,21 +250,24 @@ type NIC struct {
 type Firmware struct {
 	// bios is the BIOS for this firmware
 	// +optional
-	BIOS BIOS `json:"bios,omitempty"`
+	BIOS BIOS `json:"bios,omitempty"` //nolint:kubeapilinter // optional struct that Go always serializes; v1alpha1 uses a non-pointer field, so a pointer would not round-trip
 }
 
 // BIOS describes the BIOS version on the host.
 type BIOS struct {
 	// date is the release/build date for this BIOS
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	Date string `json:"date,omitempty"`
 
 	// vendor is the vendor name for this BIOS
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	Vendor string `json:"vendor,omitempty"`
 
 	// version is the version of the BIOS
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	Version string `json:"version,omitempty"`
 }
 
@@ -251,12 +275,15 @@ type BIOS struct {
 type HardwareSystemVendor struct {
 	// manufacturer is the system manufacturer.
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	Manufacturer string `json:"manufacturer,omitempty"`
 	// productName is the system product name.
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	ProductName string `json:"productName,omitempty"`
 	// serialNumber is the system serial number.
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	SerialNumber string `json:"serialNumber,omitempty"`
 }
 
@@ -265,22 +292,27 @@ type HardwareSystemVendor struct {
 type Accelerator struct {
 	// vendorID is the PCI vendor ID of the device, e.g. "abcd".
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	VendorID string `json:"vendorID,omitempty"`
 
 	// deviceID is the PCI device ID of the device, e.g. "1234".
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	DeviceID string `json:"deviceID,omitempty"`
 
 	// type is the type of the accelerator device, e.g. "GPU".
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	Type string `json:"type,omitempty"`
 
 	// deviceInfo is a human readable description of the device.
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	DeviceInfo string `json:"deviceInfo,omitempty"`
 
 	// pciAddress is the PCI address of the device, e.g. "0000:3b:00.0".
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	PCIAddress string `json:"pciAddress,omitempty"`
 }
 
@@ -293,13 +325,13 @@ type HardwareDetails struct {
 	Accelerators []Accelerator `json:"accelerators,omitempty"`
 	// systemVendor holds system vendor information.
 	// +optional
-	SystemVendor HardwareSystemVendor `json:"systemVendor,omitempty"`
+	SystemVendor HardwareSystemVendor `json:"systemVendor,omitempty"` //nolint:kubeapilinter // optional struct that Go always serializes; v1alpha1 uses a non-pointer field, so a pointer would not round-trip
 	// firmware holds system firmware information.
 	// +optional
-	Firmware Firmware `json:"firmware,omitempty"`
+	Firmware Firmware `json:"firmware,omitempty"` //nolint:kubeapilinter // optional struct that Go always serializes; v1alpha1 uses a non-pointer field, so a pointer would not round-trip
 	// ramMebibytes is the host's amount of memory in Mebibytes.
 	// +optional
-	RAMMebibytes int32 `json:"ramMebibytes,omitempty"`
+	RAMMebibytes int32 `json:"ramMebibytes,omitempty"` //nolint:kubeapilinter // zero is a valid value; v1alpha1 uses a non-pointer field, so a pointer would not round-trip
 	// nics is the list of network interfaces for the host.
 	// +optional
 	// +listType=atomic
@@ -310,9 +342,10 @@ type HardwareDetails struct {
 	Storage []Storage `json:"storage,omitempty"`
 	// cpu holds details of the CPU(s) in the system.
 	// +optional
-	CPU CPU `json:"cpu,omitempty"`
+	CPU CPU `json:"cpu,omitempty"` //nolint:kubeapilinter // optional struct that Go always serializes; v1alpha1 uses a non-pointer field, so a pointer would not round-trip
 	// hostname is the name of the host at the inspection time.
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	Hostname string `json:"hostname,omitempty"`
 }
 
@@ -336,7 +369,7 @@ type HardwareData struct {
 
 	// spec holds the hardware data discovered on the host.
 	// +optional
-	Spec HardwareDataSpec `json:"spec,omitempty"`
+	Spec HardwareDataSpec `json:"spec,omitempty"` //nolint:kubeapilinter // optional struct that Go always serializes; v1alpha1 uses a non-pointer field, so a pointer would not round-trip
 }
 
 //+kubebuilder:object:root=true

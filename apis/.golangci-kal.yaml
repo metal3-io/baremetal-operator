@@ -39,6 +39,7 @@ linters:
             - optionalorrequired # Every field should be marked as `+optional` or `+required`.
             - requiredfields
             - statussubresource
+            - statusoptional
             - uniquemarkers
           lintersConfig:
             conditions:

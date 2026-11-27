@@ -1643,9 +1643,9 @@ spec:
       name: BMC
       priority: 1
       type: string
-    - description: Whether the host is online or not
-      jsonPath: .spec.poweredOn
-      name: Online
+    - description: Requested power state of the host
+      jsonPath: .spec.powerState
+      name: Power
       type: string
     - description: Type of the most recent error
       jsonPath: .status.errorType
@@ -1703,11 +1703,13 @@ spec:
                     description: |-
                       address holds the URL for accessing the controller on the network.
                       The scheme part designates the driver to use with the host.
+                    minLength: 1
                     type: string
                   credentialsName:
                     description: |-
                       credentialsName is the name of the secret containing the BMC credentials (requires
                       keys "username" and "password").
+                    minLength: 1
                     type: string
                   disableCertificateVerification:
                     description: |-
@@ -1787,6 +1789,7 @@ spec:
                       method is the custom deploy method name.
                       This name is specific to the deploy ramdisk used. If you don't have
                       a custom deploy ramdisk, you shouldn't use CustomDeploy.
+                    minLength: 1
                     type: string
                 required:
                 - method
@@ -1856,6 +1859,7 @@ spec:
                     type: string
                   url:
                     description: url is a location of an image to deploy.
+                    minLength: 1
                     type: string
                 required:
                 - url
@@ -1940,10 +1944,13 @@ spec:
                           description: |-
                             portID is expected to be the configuration name of the port in the
                             switch management system.
+                          minLength: 1
                           type: string
                         switchID:
                           description: switchID is expected to be the management MAC
                             address of the switch
+                          maxLength: 17
+                          minLength: 17
                           pattern: ^[0-9a-fA-F]{2}(:[0-9a-fA-F]{2}){5}$
                           type: string
                         switchSystemName:
@@ -1959,12 +1966,16 @@ spec:
                   type: object
                 type: array
                 x-kubernetes-list-type: atomic
-              poweredOn:
+              powerState:
                 description: |-
-                  poweredOn indicates whether the host should be powered on. If the host is currently in a stable
-                  state (e.g. provisioned), its power state will be forced to match
-                  this value.
-                type: boolean
+                  powerState is the requested power state of the host.
+                  Valid values are "poweredOn" and "poweredOff". If the host is in a
+                  stable state (e.g. provisioned), its actual power state is changed to
+                  match this value. status.powerState shows the actual power state.
+                enum:
+                - poweredOn
+                - poweredOff
+                type: string
               preprovisioningNetworkDataName:
                 description: |-
                   preprovisioningNetworkDataName is the name of the Secret in the
@@ -2257,7 +2268,7 @@ spec:
                   specific to the first-boot software.
                 type: string
             required:
-            - poweredOn
+            - powerState
             type: object
           status:
             description: status is the observed state of the BareMetalHost.
@@ -2278,10 +2289,13 @@ spec:
                         macAddress is the resolved MAC address of the interface when the
                         configuration was applied. It identifies the port during recovery even
                         if later inspection reports a different interface name.
+                      maxLength: 17
+                      minLength: 17
                       pattern: ^[0-9a-fA-F]{2}(:[0-9a-fA-F]{2}){5}$
                       type: string
                     name:
                       description: name is the network interface name (e.g., "eno1np0")
+                      minLength: 1
                       type: string
                     switchPort:
                       description: |-
@@ -2292,10 +2306,13 @@ spec:
                           description: |-
                             portID is expected to be the configuration name of the port in the
                             switch management system.
+                          minLength: 1
                           type: string
                         switchID:
                           description: switchID is expected to be the management MAC
                             address of the switch
+                          maxLength: 17
+                          minLength: 17
                           pattern: ^[0-9a-fA-F]{2}(:[0-9a-fA-F]{2}){5}$
                           type: string
                         switchSystemName:
@@ -2332,6 +2349,8 @@ spec:
                         nativeVLAN:
                           description: nativeVLAN is the native/untagged VLAN ID
                           format: int32
+                          maximum: 4094
+                          minimum: 1
                           type: integer
                       required:
                       - mode
@@ -2494,6 +2513,7 @@ spec:
                     type: string
                   url:
                     description: url is a location of an image to deploy.
+                    minLength: 1
                     type: string
                 required:
                 - url
@@ -2576,12 +2596,18 @@ spec:
                 - detached
                 - servicing
                 type: string
-              poweredOn:
+              powerState:
                 description: |-
-                  poweredOn is the currently detected power state of the host. This field may get
+                  powerState is the currently detected power state of the host. This field may get
                   briefly out of sync with the actual state of the hardware while
-                  provisioning processes are running.
-                type: boolean
+                  provisioning processes are running. Valid values are "poweredOn",
+                  "poweredOff" and "unknown". "unknown" means the power state cannot be
+                  detected.
+                enum:
+                - poweredOn
+                - poweredOff
+                - unknown
+                type: string
               provisioning:
                 description: provisioning holds information tracked by the provisioner.
                 properties:
@@ -2602,6 +2628,7 @@ spec:
                           method is the custom deploy method name.
                           This name is specific to the deploy ramdisk used. If you don't have
                           a custom deploy ramdisk, you shouldn't use CustomDeploy.
+                        minLength: 1
                         type: string
                     required:
                     - method
@@ -2651,6 +2678,7 @@ spec:
                         type: string
                       url:
                         description: url is a location of an image to deploy.
+                        minLength: 1
                         type: string
                     required:
                     - url
@@ -2893,9 +2921,6 @@ spec:
                     description: state is an indicator for what the provisioner is
                       doing with the host.
                     type: string
-                required:
-                - id
-                - state
                 type: object
               provisioningFailCount:
                 default: 0
@@ -2929,11 +2954,6 @@ spec:
                       credentials secret.
                     type: string
                 type: object
-            required:
-            - errorMessage
-            - operationalStatus
-            - poweredOn
-            - provisioning
             type: object
         type: object
     served: true

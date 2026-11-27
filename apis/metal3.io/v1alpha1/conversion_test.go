@@ -54,7 +54,7 @@ func TestFuzzyConversion(t *testing.T) {
 	t.Run("for BareMetalHost", fuzzTestFunc(fuzzTestFuncInput{
 		hub:         &metal3apiv1beta1.BareMetalHost{},
 		spoke:       &BareMetalHost{},
-		fuzzerFuncs: []fuzzer.FuzzerFuncs{checksumTypeFuzzerFuncs, int32RangeFuzzerFuncs},
+		fuzzerFuncs: []fuzzer.FuzzerFuncs{checksumTypeFuzzerFuncs, int32RangeFuzzerFuncs, powerStateFuzzerFuncs},
 	}))
 	t.Run("for HardwareData", fuzzTestFunc(fuzzTestFuncInput{
 		hub:         &metal3apiv1beta1.HardwareData{},
@@ -82,6 +82,23 @@ func nicModelFuzzerFuncs(_ runtimeserializer.CodecFactory) []interface{} {
 			c.FillNoCustom(in)
 			in.Vendor = pciID(c)
 			in.DeviceID = pciID(c)
+		},
+	}
+}
+
+// powerStateFuzzerFuncs makes the fuzzer produce the values that the v1beta1
+// powerState enums allow. The unset value is included to check that it is
+// restored from the conversion data. Only the status allows "unknown".
+func powerStateFuzzerFuncs(_ runtimeserializer.CodecFactory) []interface{} {
+	return []interface{}{
+		func(in *metal3apiv1beta1.PowerState, c randfill.Continue) {
+			states := []metal3apiv1beta1.PowerState{"", metal3apiv1beta1.PowerStateOn, metal3apiv1beta1.PowerStateOff}
+			*in = states[c.Intn(len(states))]
+		},
+		func(in *metal3apiv1beta1.BareMetalHostStatus, c randfill.Continue) {
+			c.FillNoCustom(in)
+			states := []metal3apiv1beta1.PowerState{"", metal3apiv1beta1.PowerStateOn, metal3apiv1beta1.PowerStateOff, metal3apiv1beta1.PowerStateUnknown}
+			in.PowerState = states[c.Intn(len(states))]
 		},
 	}
 }
@@ -371,26 +388,119 @@ func TestSecretAccessErrorConversion(t *testing.T) {
 	g.Expect(restored.Status.ErrorType).To(gomega.Equal(SecretAccessError))
 }
 
-// TestPoweredOnConversion checks that the v1alpha1 online field is converted
-// to the v1beta1 poweredOn field and back.
-func TestPoweredOnConversion(t *testing.T) {
-	for _, value := range []bool{true, false} {
-		t.Run(strconv.FormatBool(value), func(t *testing.T) {
+// TestPowerStateConversion checks that the v1alpha1 online field is converted
+// to the v1beta1 powerState field and back.
+func TestPowerStateConversion(t *testing.T) {
+	for _, tc := range []struct {
+		online   bool
+		state    metal3apiv1beta1.PowerState
+		opposite metal3apiv1beta1.PowerState
+	}{
+		{online: true, state: metal3apiv1beta1.PowerStateOn, opposite: metal3apiv1beta1.PowerStateOff},
+		{online: false, state: metal3apiv1beta1.PowerStateOff, opposite: metal3apiv1beta1.PowerStateOn},
+	} {
+		t.Run(strconv.FormatBool(tc.online), func(t *testing.T) {
 			g := gomega.NewWithT(t)
 
-			spoke := &BareMetalHost{Spec: BareMetalHostSpec{Online: value}}
+			spoke := &BareMetalHost{Spec: BareMetalHostSpec{Online: tc.online}}
 			hub := &metal3apiv1beta1.BareMetalHost{}
 			g.Expect(spoke.ConvertTo(hub)).To(gomega.Succeed())
-			g.Expect(hub.Spec.PoweredOn).To(gomega.Equal(value))
+			g.Expect(hub.Spec.PowerState).To(gomega.Equal(tc.state))
 
 			// Change the value through v1beta1 to check that ConvertFrom
-			// uses poweredOn rather than the stashed v1alpha1 object.
-			hub.Spec.PoweredOn = !value
+			// uses powerState rather than the stashed v1alpha1 object.
+			hub.Spec.PowerState = tc.opposite
 			restored := &BareMetalHost{}
 			g.Expect(restored.ConvertFrom(hub)).To(gomega.Succeed())
-			g.Expect(restored.Spec.Online).To(gomega.Equal(!value))
+			g.Expect(restored.Spec.Online).To(gomega.Equal(!tc.online))
 		})
 	}
+
+	t.Run("unset", func(t *testing.T) {
+		g := gomega.NewWithT(t)
+
+		spoke := &BareMetalHost{}
+		g.Expect(spoke.ConvertFrom(&metal3apiv1beta1.BareMetalHost{})).To(gomega.Succeed())
+		g.Expect(spoke.Spec.Online).To(gomega.BeFalse())
+
+		hub := &metal3apiv1beta1.BareMetalHost{}
+		g.Expect(spoke.ConvertTo(hub)).To(gomega.Succeed())
+		g.Expect(hub.Spec.PowerState).To(gomega.BeEmpty())
+
+		// Powering on through v1alpha1 must not be lost to the stashed unset value.
+		spoke.Spec.Online = true
+		hub = &metal3apiv1beta1.BareMetalHost{}
+		g.Expect(spoke.ConvertTo(hub)).To(gomega.Succeed())
+		g.Expect(hub.Spec.PowerState).To(gomega.Equal(metal3apiv1beta1.PowerStateOn))
+	})
+}
+
+// TestStatusPowerStateConversion checks that the v1alpha1 status.poweredOn
+// field is converted to the v1beta1 status.powerState field and back.
+func TestStatusPowerStateConversion(t *testing.T) {
+	for _, tc := range []struct {
+		poweredOn bool
+		state     metal3apiv1beta1.PowerState
+		opposite  metal3apiv1beta1.PowerState
+	}{
+		{poweredOn: true, state: metal3apiv1beta1.PowerStateOn, opposite: metal3apiv1beta1.PowerStateOff},
+		{poweredOn: false, state: metal3apiv1beta1.PowerStateOff, opposite: metal3apiv1beta1.PowerStateOn},
+	} {
+		t.Run(strconv.FormatBool(tc.poweredOn), func(t *testing.T) {
+			g := gomega.NewWithT(t)
+
+			spoke := &BareMetalHost{Status: BareMetalHostStatus{PoweredOn: tc.poweredOn}}
+			hub := &metal3apiv1beta1.BareMetalHost{}
+			g.Expect(spoke.ConvertTo(hub)).To(gomega.Succeed())
+			g.Expect(hub.Status.PowerState).To(gomega.Equal(tc.state))
+
+			// Change the value through v1beta1 to check that ConvertFrom
+			// uses powerState rather than the stashed v1alpha1 object.
+			hub.Status.PowerState = tc.opposite
+			restored := &BareMetalHost{}
+			g.Expect(restored.ConvertFrom(hub)).To(gomega.Succeed())
+			g.Expect(restored.Status.PoweredOn).To(gomega.Equal(!tc.poweredOn))
+		})
+	}
+
+	t.Run("unset", func(t *testing.T) {
+		g := gomega.NewWithT(t)
+
+		spoke := &BareMetalHost{}
+		g.Expect(spoke.ConvertFrom(&metal3apiv1beta1.BareMetalHost{})).To(gomega.Succeed())
+		g.Expect(spoke.Status.PoweredOn).To(gomega.BeFalse())
+
+		hub := &metal3apiv1beta1.BareMetalHost{}
+		g.Expect(spoke.ConvertTo(hub)).To(gomega.Succeed())
+		g.Expect(hub.Status.PowerState).To(gomega.BeEmpty())
+
+		// A detected power on must not be lost to the stashed unset value.
+		spoke.Status.PoweredOn = true
+		hub = &metal3apiv1beta1.BareMetalHost{}
+		g.Expect(spoke.ConvertTo(hub)).To(gomega.Succeed())
+		g.Expect(hub.Status.PowerState).To(gomega.Equal(metal3apiv1beta1.PowerStateOn))
+	})
+
+	t.Run("unknown", func(t *testing.T) {
+		g := gomega.NewWithT(t)
+
+		hub := &metal3apiv1beta1.BareMetalHost{
+			Status: metal3apiv1beta1.BareMetalHostStatus{PowerState: metal3apiv1beta1.PowerStateUnknown},
+		}
+		spoke := &BareMetalHost{}
+		g.Expect(spoke.ConvertFrom(hub)).To(gomega.Succeed())
+		g.Expect(spoke.Status.PoweredOn).To(gomega.BeFalse())
+
+		hub = &metal3apiv1beta1.BareMetalHost{}
+		g.Expect(spoke.ConvertTo(hub)).To(gomega.Succeed())
+		g.Expect(hub.Status.PowerState).To(gomega.Equal(metal3apiv1beta1.PowerStateUnknown))
+
+		// A detected power on must not be lost to the stashed unknown value.
+		spoke.Status.PoweredOn = true
+		hub = &metal3apiv1beta1.BareMetalHost{}
+		g.Expect(spoke.ConvertTo(hub)).To(gomega.Succeed())
+		g.Expect(hub.Status.PowerState).To(gomega.Equal(metal3apiv1beta1.PowerStateOn))
+	})
 }
 
 // TestMD5ChecksumConversion checks that the "md5" checksum type, which does not

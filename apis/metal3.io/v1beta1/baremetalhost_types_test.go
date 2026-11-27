@@ -1,9 +1,11 @@
 package v1beta1
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/ptr"
@@ -24,7 +26,7 @@ func TestHostNeedsProvisioning(t *testing.T) {
 					Namespace: "myns",
 				},
 				Spec: BareMetalHostSpec{
-					PoweredOn: true,
+					PowerState: PowerStateOn,
 				},
 			},
 			Expected: false,
@@ -38,8 +40,8 @@ func TestHostNeedsProvisioning(t *testing.T) {
 					Namespace: "myns",
 				},
 				Spec: BareMetalHostSpec{
-					Image:     &Image{},
-					PoweredOn: true,
+					Image:      &Image{},
+					PowerState: PowerStateOn,
 				},
 			},
 			Expected: false,
@@ -56,7 +58,7 @@ func TestHostNeedsProvisioning(t *testing.T) {
 					Image: &Image{
 						URL: "not-empty",
 					},
-					PoweredOn: true,
+					PowerState: PowerStateOn,
 				},
 			},
 			Expected: true,
@@ -73,7 +75,7 @@ func TestHostNeedsProvisioning(t *testing.T) {
 					Image: &Image{
 						URL: "not-empty",
 					},
-					PoweredOn: false,
+					PowerState: PowerStateOff,
 				},
 			},
 			Expected: false,
@@ -90,7 +92,7 @@ func TestHostNeedsProvisioning(t *testing.T) {
 					Image: &Image{
 						URL: "not-empty",
 					},
-					PoweredOn: true,
+					PowerState: PowerStateOn,
 				},
 				Status: BareMetalHostStatus{
 					Provisioning: ProvisionStatus{
@@ -115,7 +117,7 @@ func TestHostNeedsProvisioning(t *testing.T) {
 					Image: &Image{
 						URL: "not-empty",
 					},
-					PoweredOn: true,
+					PowerState: PowerStateOn,
 				},
 				Status: BareMetalHostStatus{
 					Provisioning: ProvisionStatus{
@@ -788,4 +790,121 @@ func TestNewEventRelated(t *testing.T) {
 			assert.Equal(t, tc.Expected, host.NewEvent("reason", "message").Related)
 		})
 	}
+}
+
+// marshalToMap serializes obj to JSON and decodes it into a generic map, so
+// that a test can check which keys the API server receives.
+func marshalToMap(t *testing.T, obj any) map[string]any {
+	t.Helper()
+	data, err := json.Marshal(obj)
+	require.NoError(t, err)
+	result := map[string]any{}
+	require.NoError(t, json.Unmarshal(data, &result))
+	return result
+}
+
+func TestPowerStateJSONSerialization(t *testing.T) {
+	for _, tc := range []struct {
+		Scenario   string
+		PowerState PowerState
+		ExpectKey  bool
+	}{
+		{
+			Scenario:   "unset is omitted",
+			PowerState: "",
+			ExpectKey:  false,
+		},
+		{
+			Scenario:   "poweredOff is kept",
+			PowerState: PowerStateOff,
+			ExpectKey:  true,
+		},
+		{
+			Scenario:   "poweredOn is kept",
+			PowerState: PowerStateOn,
+			ExpectKey:  true,
+		},
+	} {
+		t.Run(tc.Scenario, func(t *testing.T) {
+			spec := marshalToMap(t, BareMetalHostSpec{PowerState: tc.PowerState})
+
+			value, found := spec["powerState"]
+			require.Equal(t, tc.ExpectKey, found)
+			if tc.ExpectKey {
+				assert.Equal(t, string(tc.PowerState), value)
+			}
+
+			// The round trip must give back the same value.
+			data, err := json.Marshal(BareMetalHostSpec{PowerState: tc.PowerState})
+			require.NoError(t, err)
+			var decoded BareMetalHostSpec
+			require.NoError(t, json.Unmarshal(data, &decoded))
+			assert.Equal(t, tc.PowerState, decoded.PowerState)
+		})
+	}
+}
+
+func TestProvisioningStatusJSONSerialization(t *testing.T) {
+	t.Run("zero image is omitted when other provisioning fields are set", func(t *testing.T) {
+		status := marshalToMap(t, BareMetalHostStatus{
+			Provisioning: ProvisionStatus{
+				State: StateProvisioning,
+				ID:    "node-uuid",
+			},
+		})
+
+		provisioning, ok := status["provisioning"].(map[string]any)
+		require.True(t, ok, "provisioning must be present")
+		assert.Equal(t, string(StateProvisioning), provisioning["state"])
+		assert.Equal(t, "node-uuid", provisioning["id"])
+		assert.NotContains(t, provisioning, "image")
+	})
+
+	t.Run("non-zero image is kept", func(t *testing.T) {
+		status := marshalToMap(t, BareMetalHostStatus{
+			Provisioning: ProvisionStatus{
+				State: StateProvisioned,
+				Image: Image{URL: "http://example.test/image.qcow2"},
+			},
+		})
+
+		provisioning, ok := status["provisioning"].(map[string]any)
+		require.True(t, ok, "provisioning must be present")
+		image, ok := provisioning["image"].(map[string]any)
+		require.True(t, ok, "image must be present")
+		assert.Equal(t, "http://example.test/image.qcow2", image["url"])
+	})
+
+	t.Run("zero provisioning is omitted", func(t *testing.T) {
+		status := marshalToMap(t, BareMetalHostStatus{})
+		assert.NotContains(t, status, "provisioning")
+	})
+}
+
+func TestBMCDetailsJSONSerialization(t *testing.T) {
+	t.Run("zero bmc is omitted", func(t *testing.T) {
+		spec := marshalToMap(t, BareMetalHostSpec{})
+		assert.NotContains(t, spec, "bmc")
+	})
+
+	t.Run("non-zero bmc is kept", func(t *testing.T) {
+		spec := marshalToMap(t, BareMetalHostSpec{
+			BMC: BMCDetails{
+				Address:         "redfish://192.0.2.1/redfish/v1/Systems/1",
+				CredentialsName: "bmc-secret",
+			},
+		})
+
+		bmcDetails, ok := spec["bmc"].(map[string]any)
+		require.True(t, ok, "bmc must be present")
+		assert.Equal(t, "redfish://192.0.2.1/redfish/v1/Systems/1", bmcDetails["address"])
+		assert.Equal(t, "bmc-secret", bmcDetails["credentialsName"])
+	})
+
+	t.Run("bmc with only disableCertificateVerification is kept", func(t *testing.T) {
+		spec := marshalToMap(t, BareMetalHostSpec{
+			BMC: BMCDetails{DisableCertificateVerification: true},
+		})
+		assert.Contains(t, spec, "bmc")
+	})
 }

@@ -69,6 +69,7 @@ type CPU struct {
 	ClockMegahertz ClockSpeed `json:"clockMegahertz,omitempty"`
 	// flags is the list of CPU flags.
 	// +optional
+	// +listType=atomic
 	Flags []string `json:"flags,omitempty"`
 	// threadCount is the number of CPU threads.
 	// +optional
@@ -87,6 +88,7 @@ type Storage struct {
 	// Note that this list is not exhaustive, and names may not be stable
 	// across reboots.
 	// +optional
+	// +listType=atomic
 	AlternateNames []string `json:"alternateNames,omitempty"`
 
 	// rotational indicates whether this disk represents rotational storage.
@@ -197,6 +199,7 @@ type NIC struct {
 
 	// vlans is the list of available VLANs.
 	// +optional
+	// +listType=atomic
 	VLANs []VLAN `json:"vlans,omitempty"`
 
 	// vlanId is the untagged VLAN ID
@@ -286,6 +289,7 @@ type Accelerator struct {
 type HardwareDetails struct {
 	// accelerators is the list of accelerators discovered on the host.
 	// +optional
+	// +listType=atomic
 	Accelerators []Accelerator `json:"accelerators,omitempty"`
 	// systemVendor holds system vendor information.
 	// +optional
@@ -298,9 +302,11 @@ type HardwareDetails struct {
 	RAMMebibytes int32 `json:"ramMebibytes,omitempty"`
 	// nics is the list of network interfaces for the host.
 	// +optional
+	// +listType=atomic
 	NIC []NIC `json:"nics,omitempty"`
 	// storage is the list of storage (disk, SSD, etc.) available to the host.
 	// +optional
+	// +listType=atomic
 	Storage []Storage `json:"storage,omitempty"`
 	// cpu holds details of the CPU(s) in the system.
 	// +optional

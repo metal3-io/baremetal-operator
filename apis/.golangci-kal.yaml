@@ -38,6 +38,7 @@ linters:
             - notimestamp
             - optionalorrequired # Every field should be marked as `+optional` or `+required`.
             - requiredfields
+            - ssatags
             - statussubresource
             - uniquemarkers
           lintersConfig:

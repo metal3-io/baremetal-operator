@@ -25,3 +25,8 @@ spec:
     # "ipa-insecure=0" wins and makes IPA verify TLS certificates. This is
     # verified in VerifyIronicManagedBoot (test/e2e/common.go). Keep it last.
     extraKernelParams: "console=ttyS0 bmo-e2e-kernel-params-ok ipa-insecure=0"
+  extraConfig:
+  # FIXME(dtantsur): https://bugs.launchpad.net/ironic/+bug/2178569
+  - group: redfish
+    name: firmware_update_post_reboot_wait
+    value: "5"

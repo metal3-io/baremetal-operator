@@ -172,6 +172,7 @@ type switchConfigData struct {
 	Driver        string
 	DeviceType    string
 	Insecure      bool
+	Persist       bool
 	Username      string
 	Password      string //nolint: gosec
 	KeyFile       string
@@ -201,6 +202,9 @@ driver_type={{.Driver}}
 device_type={{.DeviceType}}
 {{- if .Insecure}}
 insecure={{.Insecure}}
+{{- end}}
+{{- if .Persist}}
+persist={{.Persist}}
 {{- end}}
 username={{.Username}}
 {{- if .KeyFile}}
@@ -288,6 +292,7 @@ func writeSwitchEntry(ctx context.Context, sm secretutils.SecretManager, sw *met
 		Driver:     driverType,
 		DeviceType: sw.Spec.DeviceType,
 		Insecure:   sw.Spec.DisableCertificateVerification,
+		Persist:    sw.Spec.Persist,
 		Username:   string(username),
 	}
 

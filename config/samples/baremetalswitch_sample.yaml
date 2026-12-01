@@ -24,6 +24,10 @@ spec:
   # Optional: Disable certificate verification (defaults to false)
   disableCertificateVerification: false
 
+  # Optional: Save the switch configuration after each change (defaults to
+  # false). Saving persists every unsaved change on the switch.
+  persist: false
+
   # Credentials secret reference (requires key "username" and either
   # "password" or "ssh-privatekey"). An optional "admin-password" key
   # can be provided for privilege escalation.

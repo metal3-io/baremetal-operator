@@ -3043,6 +3043,14 @@ spec:
                   Used to correlate LLDP information from nodes to identify which switch they're connected to.
                 pattern: ^[0-9a-fA-F]{2}(:[0-9a-fA-F]{2}){5}$
                 type: string
+              persist:
+                description: |-
+                  Persist makes the switch driver save the running configuration of the
+                  switch after each successful change, so that port changes survive a
+                  reboot of the switch. Saving persists every unsaved change on the
+                  switch, not only those made by Ironic. When not set, the configuration
+                  is not saved.
+                type: boolean
               port:
                 description: |-
                   Port specifies the management port to connect to (e.g., SSH port 22, HTTPS port 443).

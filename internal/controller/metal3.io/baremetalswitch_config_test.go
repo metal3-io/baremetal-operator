@@ -209,6 +209,48 @@ password=p@ssw0rd
 			expectError:  false,
 		},
 		{
+			name: "switch with persist",
+			sw: &metal3api.BareMetalSwitch{
+				ObjectMeta: metav1.ObjectMeta{
+					Name:      "switch-persist",
+					Namespace: "test-ns",
+				},
+				Spec: metal3api.BareMetalSwitchSpec{
+					Address:                        "192.168.1.3",
+					MACAddress:                     "00:00:5e:00:53:03",
+					DeviceType:                     "netmiko_arista_eos",
+					DisableCertificateVerification: true,
+					Persist:                        true,
+					Credentials: &corev1.SecretReference{
+						Name: "switch-persist-creds",
+					},
+				},
+			},
+			secret: &corev1.Secret{
+				ObjectMeta: metav1.ObjectMeta{
+					Name:      "switch-persist-creds",
+					Namespace: "test-ns",
+				},
+				Data: map[string][]byte{
+					"username": []byte("admin"),
+					"password": []byte("secret123"),
+				},
+			},
+			expectedConfig: `[switch:switch-persist]
+address=192.168.1.3
+mac_address=00:00:5e:00:53:03
+driver_type=generic-switch
+device_type=netmiko_arista_eos
+insecure=true
+persist=true
+username=admin
+password=secret123
+
+`,
+			expectedKeys: map[string][]byte{},
+			expectError:  false,
+		},
+		{
 			name: "switch with publickey auth",
 			sw: &metal3api.BareMetalSwitch{
 				ObjectMeta: metav1.ObjectMeta{

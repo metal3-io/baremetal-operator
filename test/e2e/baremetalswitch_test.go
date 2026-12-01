@@ -764,6 +764,39 @@ var _ = Describe("baremetalswitch", Serial, Label("required", "baremetalswitch")
 				}
 			}
 		}, e2eConfig.GetIntervals(specName, "wait-secret-updated")...).Should(Succeed())
+
+		By("creating a switch with persist set")
+		switchPersist := &metal3api.BareMetalSwitch{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      "switch-persist",
+				Namespace: namespace.Name,
+			},
+			Spec: metal3api.BareMetalSwitchSpec{
+				Address:    "192.168.1.4",
+				MACAddress: "00:00:5e:00:53:04",
+				DeviceType: "netmiko_cisco_ios",
+				Persist:    true,
+				Credentials: &corev1.SecretReference{
+					Name: "optional-creds",
+				},
+			},
+		}
+		Expect(c.Create(ctx, switchPersist)).To(Succeed())
+
+		By("verifying config contains persist=true only for the persist switch")
+		Eventually(func(g Gomega) {
+			config := getSwitchConfig(ctx, c, switchSecretsNamespace)
+			g.Expect(config).To(ContainSubstring("[switch:switch-persist]"))
+			sections := strings.Split(config, "[switch:")
+			for _, section := range sections {
+				if strings.HasPrefix(section, "switch-persist]") {
+					g.Expect(section).To(ContainSubstring("persist=true"))
+				}
+				if strings.HasPrefix(section, "switch-no-port]") {
+					g.Expect(section).NotTo(ContainSubstring("persist="))
+				}
+			}
+		}, e2eConfig.GetIntervals(specName, "wait-secret-updated")...).Should(Succeed())
 	})
 
 	AfterEach(func() {

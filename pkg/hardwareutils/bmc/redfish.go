@@ -167,8 +167,7 @@ func (a *redfishiDracAccessDetails) FirmwareInterface() string {
 }
 
 func (a *redfishiDracAccessDetails) InspectInterface() string {
-	// FIXME(dtantsur): this should be using idracRedfish, but it's not currently enabled in ironic-image.
-	return redfish
+	return idracRedfish
 }
 
 func (a *redfishiDracAccessDetails) ManagementInterface() string {

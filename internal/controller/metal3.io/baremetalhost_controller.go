@@ -2014,6 +2014,16 @@ func (r *BareMetalHostReconciler) saveHostFirmwareComponents(ctx context.Context
 	hfc.Status.Updates = make([]metal3api.FirmwareUpdate, len(hfc.Spec.Updates))
 	hfc.Status.Updates = hfc.Spec.Updates
 
+	// The updates have been handed over to the provisioner, so they are no
+	// longer pending. Clear ChangeDetected now instead of waiting for the
+	// HostFirmwareComponentsReconciler: it ignores status-only changes and
+	// only notices on its next periodic requeue. Until then, a host that is
+	// already available again would see the stale condition and go back to
+	// preparing. Valid is already True, otherwise the BMH controller would not
+	// have picked up the updates (see hostObjectHasChanges).
+	setUpdatesCondition(hfc.GetGeneration(), &hfc.Status,
+		metal3api.HostFirmwareComponentsChangeDetected, metav1.ConditionFalse, reasonValidComponent, "")
+
 	// Retrieve new information about the firmware components stored in ironic
 	components, err := prov.GetFirmwareComponents(ctx)
 	if err != nil {
@@ -2144,6 +2154,8 @@ func (r *BareMetalHostReconciler) acquireHostUpdatePolicy(ctx context.Context, i
 }
 
 // Check if an HFS/HFC has changes and is valid.
+//
+//nolint:unparam
 func hostObjectHasChanges(conditions []metav1.Condition, changedCondition, validCondition string, expectedGeneration int64) (changed bool, valid bool, err error) {
 	readyCond := meta.FindStatusCondition(conditions, changedCondition)
 	if readyCond == nil {

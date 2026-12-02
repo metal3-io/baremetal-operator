@@ -32,6 +32,7 @@ linters:
             - integers
             - jsontags
             - nodurations
+            - nofloats
             - nomaps
             - nophase
             - noreferences
@@ -60,7 +61,8 @@ linters:
       linters:
       - kubeapilinter
       text: "requiredfields: field (BMCDetails\\.(Address|CredentialsName)|(Hardware|Software)RAIDVolume\\.Level|SwitchPortIdentifier\\.(SwitchID|PortID)|SwitchPortConfig\\.(Mode|NativeVLAN)|NetworkInterface\\.HostNetworkAttachment|BareMetalHostSpec\\.PoweredOn|Image\\.URL|CustomDeploy\\.Method|RebootAnnotationArguments\\.(Mode|Force)|AppliedNetworkAttachmentConfig\\.(Name|MACAddress|SwitchPortConfig)|BareMetalHostStatus\\.(OperationalStatus|Provisioning|ErrorMessage|PoweredOn)|ProvisionStatus\\.(State|ID)) "
-
+    - path: metal3.io/v1beta1/hardwaredata_types.go
+      text: "nofloats:.*ClockSpeed"
 issues:
   uniq-by-line: false
   max-issues-per-linter: 0

@@ -152,6 +152,14 @@ func (hsm *hostStateMachine) updateHostStateFrom(ctx context.Context, initialSta
 }
 
 func (hsm *hostStateMachine) checkDelayedHost(ctx context.Context, info *reconcileInfo) actionResult {
+	// Cleanup does not need a provisioning slot, even if the host was delayed
+	// before deletion was requested.
+	switch info.host.Status.Provisioning.State {
+	case metal3api.StatePoweringOffBeforeDelete, metal3api.StateDeleting:
+		return nil
+	default:
+	}
+
 	// Check if there's a free slot for hosts that have been previously delayed
 	if info.host.Status.OperationalStatus == metal3api.OperationalStatusDelayed {
 		if actionRes := hsm.ensureCapacity(ctx, info, info.host.Status.Provisioning.State); actionRes != nil {
@@ -186,17 +194,33 @@ func (hsm *hostStateMachine) ReconcileState(ctx context.Context, info *reconcile
 		}
 	}()
 
-	if delayedResult := hsm.checkDelayedHost(ctx, info); delayedResult != nil {
-		return delayedResult
+	deleteInitiated := hsm.checkInitiateDelete(info.log)
+	// Persist removal of a stale capacity delay before running cleanup. Use
+	// NextState so hosts entering cleanup are updated in the same reconcile.
+	switch hsm.NextState {
+	case metal3api.StatePoweringOffBeforeDelete, metal3api.StateDeleting:
+		if hsm.Host.Status.OperationalStatus == metal3api.OperationalStatusDelayed {
+			status := metal3api.OperationalStatusOK
+			if hsm.Host.Status.ErrorType != "" {
+				status = metal3api.OperationalStatusError
+			}
+			hsm.Host.SetOperationalStatus(status)
+			return actionUpdate{}
+		}
+	default:
 	}
 
-	if hsm.checkInitiateDelete(info.log) {
+	if deleteInitiated {
 		info.log.V(VerbosityLevelDebug).Info("initiating host deletion")
 		return actionComplete{}
 	}
 
 	if detachedResult := hsm.checkDetachedHost(ctx, info); detachedResult != nil {
 		return detachedResult
+	}
+
+	if delayedResult := hsm.checkDelayedHost(ctx, info); delayedResult != nil {
+		return delayedResult
 	}
 
 	if registerResult := hsm.ensureRegistered(ctx, info); registerResult != nil {

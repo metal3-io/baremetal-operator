@@ -128,6 +128,15 @@ func TestProvisioningCapacity(t *testing.T) {
 			ExpectedDelayEvents:       []string{"Delayed"},
 		},
 		{
+			Scenario:                "non-forced-detach-still-waits-for-capacity",
+			Host:                    host(metal3api.StateInspecting).setDetached("").build(),
+			HasProvisioningCapacity: false,
+
+			ExpectedProvisioningState: metal3api.StateInspecting,
+			ExpectedDelayed:           true,
+			ExpectedDelayEvents:       []string{"Delayed"},
+		},
+		{
 			Scenario:                "untracked-inspecting-ok",
 			Host:                    host(metal3api.StateInspecting).build(),
 			HasProvisioningCapacity: true,
@@ -313,6 +322,18 @@ func TestDeprovisioningCapacity(t *testing.T) {
 		ExpectedDelayed             bool
 	}{
 		{
+			Scenario:                    "deletion-waits-for-deprovisioning-capacity",
+			Host:                        host(metal3api.StateProvisioned).setDeletion().withFinalizer().build(),
+			ExpectedDeprovisioningState: metal3api.StateProvisioned,
+			ExpectedDelayed:             true,
+		},
+		{
+			Scenario:                    "deleting-untracked-host-waits-for-deprovisioning-capacity",
+			Host:                        host(metal3api.StateDeprovisioning).setDeletion().withFinalizer().build(),
+			ExpectedDeprovisioningState: metal3api.StateDeprovisioning,
+			ExpectedDelayed:             true,
+		},
+		{
 			Scenario:                  "transition-to-deprovisionig-ready",
 			Host:                      host(metal3api.StateDeprovisioning).build(),
 			HasDeprovisioningCapacity: true,
@@ -345,6 +366,95 @@ func TestDeprovisioningCapacity(t *testing.T) {
 				}
 				assert.Greater(t, promutil.ToFloat64(counter), initialCounterValue)
 			}
+		})
+	}
+}
+
+func TestDelayedHostDeletionWithoutCapacity(t *testing.T) {
+	tests := []struct {
+		state           metal3api.ProvisioningState
+		expectedState   metal3api.ProvisioningState
+		disablePowerOff bool
+	}{
+		{metal3api.StateRegistering, metal3api.StateDeleting, false},
+		{metal3api.StateInspecting, metal3api.StatePoweringOffBeforeDelete, false},
+		{metal3api.StateAvailable, metal3api.StatePoweringOffBeforeDelete, false},
+		{metal3api.StatePoweringOffBeforeDelete, metal3api.StatePoweringOffBeforeDelete, false},
+		{metal3api.StatePoweringOffBeforeDelete, metal3api.StatePoweringOffBeforeDelete, true},
+		{metal3api.StateDeleting, metal3api.StateDeleting, false},
+	}
+	for _, tc := range tests {
+		for _, errorType := range []metal3api.ErrorType{"", metal3api.PowerManagementError} {
+			t.Run(fmt.Sprintf("%s/disablePowerOff=%t/error=%s", tc.state, tc.disablePowerOff, errorType), func(t *testing.T) {
+				testHost := host(tc.state).SetOperationalStatus(metal3api.OperationalStatusDelayed).setDeletion().withFinalizer().build()
+				testHost.Spec.DisablePowerOff = tc.disablePowerOff
+				testHost.Status.ErrorType = errorType
+				expectedStatus := metal3api.OperationalStatusOK
+				if errorType != "" {
+					expectedStatus = metal3api.OperationalStatusError
+					testHost.Status.ErrorMessage = "power management failed"
+					testHost.Status.ErrorCount = 2
+				}
+				errorMessage, errorCount := testHost.Status.ErrorMessage, testHost.Status.ErrorCount
+				prov := newMockProvisioner()
+				prov.setHasCapacity(false)
+				hsm := newHostStateMachine(testHost, testNewReconciler(testHost), prov, false)
+
+				result := hsm.ReconcileState(t.Context(), makeDefaultReconcileInfo(testHost))
+
+				_, err := result.Result()
+				require.NoError(t, err)
+				_, delayed := result.(actionDelayed)
+				assert.False(t, delayed)
+				assert.True(t, result.Dirty(), "persist the cleared delayed status")
+				assert.Equal(t, tc.expectedState, testHost.Status.Provisioning.State)
+				assert.Equal(t, expectedStatus, testHost.Status.OperationalStatus)
+				assert.Equal(t, errorType, testHost.Status.ErrorType)
+				assert.Equal(t, errorMessage, testHost.Status.ErrorMessage)
+				assert.Equal(t, errorCount, testHost.Status.ErrorCount)
+				assert.False(t, prov.calledNoError("PowerOff"))
+
+				if tc.disablePowerOff {
+					result = hsm.ReconcileState(t.Context(), makeDefaultReconcileInfo(testHost))
+					_, err = result.Result()
+					require.NoError(t, err)
+					assert.Equal(t, metal3api.StateDeleting, testHost.Status.Provisioning.State)
+					assert.Equal(t, expectedStatus, testHost.Status.OperationalStatus)
+					assert.False(t, prov.calledNoError("PowerOff"))
+				}
+			})
+		}
+	}
+}
+
+func TestDelayedHostDetachWithoutCapacity(t *testing.T) {
+	tests := []struct {
+		state      metal3api.ProvisioningState
+		annotation string
+	}{
+		{metal3api.StateAvailable, ""},
+		{metal3api.StateReady, ""},
+		{metal3api.StateProvisioned, ""},
+		{metal3api.StateExternallyProvisioned, ""},
+		{metal3api.StateInspecting, `{"force":true}`},
+		{metal3api.StateProvisioning, `{"force":true}`},
+		{metal3api.StateDeprovisioning, `{"force":true}`},
+	}
+	for _, tc := range tests {
+		t.Run(string(tc.state), func(t *testing.T) {
+			testHost := host(tc.state).SetOperationalStatus(metal3api.OperationalStatusDelayed).setDetached(tc.annotation).build()
+			prov := newMockProvisioner()
+			prov.setHasCapacity(false)
+			hsm := newHostStateMachine(testHost, testNewReconciler(testHost), prov, true)
+
+			result := hsm.ReconcileState(t.Context(), makeDefaultReconcileInfo(testHost))
+
+			_, err := result.Result()
+			require.NoError(t, err)
+			assert.True(t, result.Dirty())
+			assert.True(t, prov.calledNoError("Detach"))
+			assert.Equal(t, metal3api.OperationalStatusDetached, testHost.Status.OperationalStatus)
+			assert.Equal(t, tc.state, testHost.Status.Provisioning.State)
 		})
 	}
 }

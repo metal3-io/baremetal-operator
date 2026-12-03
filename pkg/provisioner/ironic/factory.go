@@ -282,7 +282,7 @@ func (f ironicProvisionerFactory) ironicProvisioner(ctx context.Context, hostDat
 				return nil, fmt.Errorf("failed to load configuration from Ironic resource %s/%s: %w", f.ironicNamespace, f.ironicName, err)
 			}
 
-			provisionerLogger.Info("ironic settings from Ironic resource",
+			provisionerLogger.V(1).Info("ironic settings from Ironic resource",
 				"ironicName", f.ironicName,
 				"ironicNamespace", f.ironicNamespace,
 				"endpoint", ironicEndpoint,

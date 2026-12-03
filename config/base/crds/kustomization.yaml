@@ -28,7 +28,7 @@ patches:
 #- patches/webhook_in_firmwareschemas.yaml
 #- patches/webhook_in_preprovisioningimages.yaml
 #- patches/webhook_in_bmceventsubscriptions.yaml
-#- patches/webhook_in_hardwaredata.yaml
+- path: patches/webhook_in_hardwaredata.yaml
 #- patches/webhook_in_dataimages.yaml
 #- patches/webhook_in_hostclaims.yaml
 #- patches/webhook_in_hostdeploypolicies.yaml
@@ -42,7 +42,7 @@ patches:
 #- patches/cainjection_in_firmwareschemas.yaml
 #- patches/cainjection_in_preprovisioningimages.yaml
 #- patches/cainjection_in_bmceventsubscriptions.yaml
-#- patches/cainjection_in_hardwaredata.yaml
+- path: patches/cainjection_in_hardwaredata.yaml
 #- patches/cainjection_in_dataimages.yaml
 #- patches/cainjection_in_hostclaims.yaml
 #- patches/cainjection_in_hostdeploypolicies.yaml

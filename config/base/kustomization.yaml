@@ -59,6 +59,14 @@ replacements:
     options:
       delimiter: '/'
       index: 0
+  - select:
+      kind: CustomResourceDefinition
+      name: hardwaredata.metal3.io
+    fieldPaths:
+    - metadata.annotations.[cert-manager.io/inject-ca-from]
+    options:
+      delimiter: '/'
+      index: 0
 - source:
     kind: Certificate
     group: cert-manager.io
@@ -76,6 +84,14 @@ replacements:
   - select:
       kind: CustomResourceDefinition
       name: baremetalhosts.metal3.io
+    fieldPaths:
+    - metadata.annotations.[cert-manager.io/inject-ca-from]
+    options:
+      delimiter: '/'
+      index: 1
+  - select:
+      kind: CustomResourceDefinition
+      name: hardwaredata.metal3.io
     fieldPaths:
     - metadata.annotations.[cert-manager.io/inject-ca-from]
     options:

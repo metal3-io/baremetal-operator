@@ -20,6 +20,7 @@ import (
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
@@ -1422,6 +1423,54 @@ func newHostFirmwareComponents(host *metal3api.BareMetalHost) *metal3api.HostFir
 			},
 		},
 	}
+}
+
+// TestSaveHostFirmwareComponentsClearsChangeDetected verifies that once the
+// firmware updates are handed over to the provisioner, ChangeDetected is
+// cleared right away, so that the host does not see a stale pending change
+// (and go back to preparing) before the HFC controller reconciles again.
+func TestSaveHostFirmwareComponentsClearsChangeDetected(t *testing.T) {
+	host := newDefaultHost(t)
+	r := newTestReconciler(t, host)
+	prov, err := r.ProvisionerFactory.NewProvisioner(t.Context(), provisioner.BuildHostData(*host, bmc.Credentials{}), nil)
+	require.NoError(t, err)
+	info := makeReconcileInfo(host)
+
+	hfc := newHostFirmwareComponents(host)
+	hfc.Generation = 2
+	for i := range hfc.Status.Conditions {
+		hfc.Status.Conditions[i].ObservedGeneration = 2
+	}
+
+	// Before saving, the BMH controller sees a pending change.
+	changed, valid, err := hostObjectHasChanges(hfc.Status.Conditions,
+		string(metal3api.HostFirmwareComponentsChangeDetected), string(metal3api.HostFirmwareComponentsValid), hfc.Generation)
+	require.NoError(t, err)
+	assert.True(t, changed)
+	assert.True(t, valid)
+
+	dirty, err := r.saveHostFirmwareComponents(t.Context(), prov, info, hfc)
+	require.NoError(t, err)
+	assert.True(t, dirty)
+	assert.Equal(t, hfc.Spec.Updates, hfc.Status.Updates)
+
+	cond := meta.FindStatusCondition(hfc.Status.Conditions, string(metal3api.HostFirmwareComponentsChangeDetected))
+	require.NotNil(t, cond)
+	assert.Equal(t, metav1.ConditionFalse, cond.Status)
+	assert.Equal(t, int64(2), cond.ObservedGeneration)
+	assert.True(t, meta.IsStatusConditionTrue(hfc.Status.Conditions, string(metal3api.HostFirmwareComponentsValid)))
+
+	// After saving, there is no pending change any more.
+	changed, valid, err = hostObjectHasChanges(hfc.Status.Conditions,
+		string(metal3api.HostFirmwareComponentsChangeDetected), string(metal3api.HostFirmwareComponentsValid), hfc.Generation)
+	require.NoError(t, err)
+	assert.False(t, changed)
+	assert.True(t, valid)
+
+	// Saving again is a no-op.
+	dirty, err = r.saveHostFirmwareComponents(t.Context(), prov, info, hfc)
+	require.NoError(t, err)
+	assert.False(t, dirty)
 }
 
 // TestServicingMixedPolicies ensures that servicing only applies changes

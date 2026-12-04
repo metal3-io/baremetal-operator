@@ -103,9 +103,19 @@ test-specific words with it or you can add another `--skip=` with a longer
 string to the `test-e2e` target.
 
 `BMC_PROTOCOL` can also be set manually. By default the [ci-e2e.sh](../../hack/ci-e2e.sh)
-script runs it as `redfish`, but it can also be set to `redfish-virtualmedia`,
-`redfish`, or `ipmi`. Ipmi uses `vbmc` as the BMO e2e emulator, whereas the
-others use `sushy-tools`.
+script runs it as `redfish-virtualmedia`, but it can also be set to `redfish`,
+`ipmi`, `fake` or `fixture`. Ipmi uses `vbmc` as the BMO e2e emulator, whereas
+`redfish`, `redfish-virtualmedia` and `fake` use `sushy-tools`. `fake` uses
+fake hardware instead of VMs for the scalability tests (see below), and
+`fixture` uses the fixture provisioner without Ironic or VMs.
+
+## Scalability tests
+
+The specs labeled `scalability` create many BareMetalHosts at once and measure
+how long enrollment and provisioning take. They run with the fixture provisioner
+as part of the whole suite, or with Ironic and fake hardware using
+`BMC_PROTOCOL=fake ./hack/ci-e2e.sh`. See
+[docs/e2e-scalability.md](../../docs/e2e-scalability.md) for details.
 
 After the tests are run, please ensure proper cleanup before running them again.
 The due process for ensuring all is clean for the next run is (in the

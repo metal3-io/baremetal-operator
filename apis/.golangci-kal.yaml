@@ -38,11 +38,15 @@ linters:
             - noreferences
             - notimestamp
             - optionalorrequired # Every field should be marked as `+optional` or `+required`.
+            - optionalfields
             - requiredfields
             - ssatags
             - statussubresource
             - uniquemarkers
           lintersConfig:
+            optionalfields:
+              pointers:
+                preference: WhenRequired
             conditions:
               isFirstField: Warn # Require conditions to be the first field in the status struct.
               usePatchStrategy: Forbid # Forbid patchStrategy markers on the Conditions field.

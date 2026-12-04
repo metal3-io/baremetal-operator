@@ -99,46 +99,54 @@ type RootDeviceHints struct {
 	// "/dev/disk/by-path/pci-0000:01:00.0-scsi-0:2:0:0". The hint must match
 	// the actual value exactly.
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	DevicePath string `json:"devicePath,omitempty"`
 
 	// hctl is a SCSI bus address like 0:0:0:0. The hint must match the actual
 	// value exactly.
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	HCTL string `json:"hctl,omitempty"`
 
 	// modelContains is a vendor-specific device identifier. The hint matches when it is a
 	// substring of the actual value.
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	ModelContains string `json:"modelContains,omitempty"`
 
 	// vendorContains is the name of the vendor or manufacturer of the device. The hint
 	// matches when it is a substring of the actual value.
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	VendorContains string `json:"vendorContains,omitempty"`
 
 	// serialNumber is the device serial number. The hint must match the actual value
 	// exactly.
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	SerialNumber string `json:"serialNumber,omitempty"`
 
 	// minSizeGigabytes is the minimum size of the device in Gigabytes.
 	// +optional
 	// +kubebuilder:validation:Minimum=0
-	MinSizeGigabytes int32 `json:"minSizeGigabytes,omitempty"`
+	MinSizeGigabytes int32 `json:"minSizeGigabytes,omitempty"` //nolint:kubeapilinter // zero is a valid value; v1alpha1 uses a non-pointer field, so a pointer would not round-trip
 
 	// wwn is the unique storage identifier. The hint must match the actual value
 	// exactly.
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	WWN string `json:"wwn,omitempty"`
 
 	// wwnWithExtension is the unique storage identifier with the vendor extension
 	// appended. The hint must match the actual value exactly.
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	WWNWithExtension string `json:"wwnWithExtension,omitempty"`
 
 	// wwnVendorExtension is the unique vendor storage identifier. The hint must match the
 	// actual value exactly.
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	WWNVendorExtension string `json:"wwnVendorExtension,omitempty"`
 
 	// rotational is true if the device should use spinning media, false otherwise.
@@ -392,7 +400,7 @@ type BMCDetails struct {
 	// insecure because it allows a man-in-the-middle to intercept the
 	// connection.
 	// +optional
-	DisableCertificateVerification bool `json:"disableCertificateVerification,omitempty"`
+	DisableCertificateVerification bool `json:"disableCertificateVerification,omitempty"` //nolint:kubeapilinter // zero is a valid value; v1alpha1 uses a non-pointer field, so a pointer would not round-trip
 }
 
 // HardwareRAIDVolume defines the desired configuration of volume in hardware RAID.
@@ -414,6 +422,7 @@ type HardwareRAIDVolume struct {
 	// specified, the name will be auto-generated.
 	// +optional
 	// +kubebuilder:validation:MaxLength=64
+	// +kubebuilder:validation:MinLength=1
 	Name string `json:"name,omitempty"`
 
 	// rotational selects disks with only rotational (if set to true) or solid-state
@@ -426,10 +435,11 @@ type HardwareRAIDVolume struct {
 	// level.
 	// +optional
 	// +kubebuilder:validation:Minimum=1
-	NumberOfPhysicalDisks *int32 `json:"numberOfPhysicalDisks,omitempty"`
+	NumberOfPhysicalDisks *int32 `json:"numberOfPhysicalDisks,omitempty"` //nolint:kubeapilinter // pointer matches v1alpha1; removing it would change the Go type and the conversion
 
 	// controller is the name of the RAID controller to use.
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	Controller string `json:"controller,omitempty"`
 
 	// physicalDisks is an optional list of physical disk names to be used for the hardware RAID volumes. The disk names are interpreted
@@ -445,7 +455,7 @@ type SoftwareRAIDVolume struct {
 	// This can only be set for one of the volumes.
 	// +optional
 	// +default=false
-	RootVolume bool `json:"rootVolume,omitempty"`
+	RootVolume bool `json:"rootVolume,omitempty"` //nolint:kubeapilinter // false is the default and means unset; a pointer would not round-trip through v1alpha1
 
 	// sizeGibibytes is the size of the logical disk to be created in GiB.
 	// If unspecified or set be 0, the maximum capacity of disk will be used for logical disk.
@@ -473,7 +483,7 @@ type RAIDConfig struct {
 	// +optional
 	// +nullable
 	// +listType=atomic
-	HardwareRAIDVolumes []HardwareRAIDVolume `json:"hardwareRAIDVolumes"`
+	HardwareRAIDVolumes []HardwareRAIDVolume `json:"hardwareRAIDVolumes"` //nolint:kubeapilinter // nil means keep the existing RAID config and [] means clear it, so omitempty would change behavior
 
 	// softwareRAIDVolumes is the list of logical disks for software RAID, if rootDeviceHints isn't used, first volume is root volume.
 	// If HardwareRAIDVolumes is set this item will be invalid.
@@ -487,7 +497,7 @@ type RAIDConfig struct {
 	// +optional
 	// +nullable
 	// +listType=atomic
-	SoftwareRAIDVolumes []SoftwareRAIDVolume `json:"softwareRAIDVolumes"`
+	SoftwareRAIDVolumes []SoftwareRAIDVolume `json:"softwareRAIDVolumes"` //nolint:kubeapilinter // nil means keep the existing RAID config and [] means clear it, so omitempty would change behavior
 }
 
 // SwitchPortIdentifier defines the attributes required to identify a switch port.
@@ -504,6 +514,7 @@ type SwitchPortIdentifier struct {
 
 	// switchSystemName is expected to be the common name for the switch
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	SwitchSystemName string `json:"switchSystemName,omitempty"`
 }
 
@@ -533,6 +544,7 @@ type NetworkInterface struct {
 	// Mutually exclusive with MACAddress.
 	// +optional
 	// +kubebuilder:validation:Pattern=`^[a-zA-Z0-9._-]+$`
+	// +kubebuilder:validation:MinLength=1
 	Name string `json:"name,omitempty"`
 
 	// macAddress is the MAC address of the network interface. This must match the MAC address
@@ -540,6 +552,7 @@ type NetworkInterface struct {
 	// Mutually exclusive with Name.
 	// +optional
 	// +kubebuilder:validation:Pattern=`^[0-9a-fA-F]{2}(:[0-9a-fA-F]{2}){5}$`
+	// +kubebuilder:validation:MinLength=17
 	MACAddress string `json:"macAddress,omitempty"`
 
 	// hostNetworkAttachment references the HostNetworkAttachment for this interface
@@ -604,7 +617,7 @@ type BareMetalHostSpec struct {
 	// bmc defines how to connect to the BMC (Baseboard Management Controller) on
 	// the host?
 	// +optional
-	BMC BMCDetails `json:"bmc,omitempty"`
+	BMC BMCDetails `json:"bmc,omitempty"` //nolint:kubeapilinter // optional struct that Go always serializes; v1alpha1 uses a non-pointer field, so a pointer would not round-trip
 
 	// raid configuration for bare metal server. If set, the RAID settings
 	// will be applied before the host is provisioned. If not, the current
@@ -632,6 +645,7 @@ type BareMetalHostSpec struct {
 	// interface. The MAC address of the BMC must never be used here!
 	// +optional
 	// +kubebuilder:validation:Pattern=`[0-9a-fA-F]{2}(:[0-9a-fA-F]{2}){5}`
+	// +kubebuilder:validation:MinLength=17
 	BootMACAddress string `json:"bootMACAddress,omitempty"`
 
 	// poweredOn indicates whether the host should be powered on. If the host is currently in a stable
@@ -645,7 +659,7 @@ type BareMetalHostSpec struct {
 	// considered "in use". The common use case is a link to a Machine
 	// resource when the host is used by Cluster API.
 	// +optional
-	ConsumerRef *ConsumerReference `json:"consumerRef,omitempty"`
+	ConsumerRef *ConsumerReference `json:"consumerRef,omitempty"` //nolint:kubeapilinter // pointer matches v1alpha1; removing it would change the Go type and the conversion
 
 	// image holds the details of the image to be provisioned. Populating
 	// the image will cause the host to start provisioning.
@@ -657,6 +671,7 @@ type BareMetalHostSpec struct {
 	// first-boot software such as cloud-init. The format of user data is
 	// specific to the first-boot software.
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	UserDataName string `json:"userDataName,omitempty"`
 
 	// preprovisioningNetworkDataName is the name of the Secret in the
@@ -664,22 +679,26 @@ type BareMetalHostSpec struct {
 	// the preprovisioning image, and to the Config Drive if not overridden
 	// by specifying NetworkDataName.
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	PreprovisioningNetworkDataName string `json:"preprovisioningNetworkDataName,omitempty"`
 
 	// networkDataName is the name of the Secret containing network
 	// configuration which is passed to the Config Drive and interpreted
 	// by the first boot software such as cloud-init.
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	NetworkDataName string `json:"networkDataName,omitempty"`
 
 	// metaDataName is the name of the Secret containing host metadata
 	// which is passed to the Config Drive. By default, metadata will be
 	// generated for the host, so most users do not need to set this field.
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	MetaDataName string `json:"metaDataName,omitempty"`
 
 	// description is a human-entered text used to help identify the host.
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	Description string `json:"description,omitempty"`
 
 	// externallyProvisioned means something else has provisioned the
@@ -696,7 +715,7 @@ type BareMetalHostSpec struct {
 	// distinguish them from CAPM3-managed hosts. If unsure, leave this
 	// field as false.
 	// +optional
-	ExternallyProvisioned bool `json:"externallyProvisioned,omitempty"`
+	ExternallyProvisioned bool `json:"externallyProvisioned,omitempty"` //nolint:kubeapilinter // zero is a valid value; v1alpha1 uses a non-pointer field, so a pointer would not round-trip
 
 	// automatedCleaningMode controls automated cleaning. When set to disabled, automated cleaning will be skipped
 	// during provisioning and deprovisioning.
@@ -714,12 +733,13 @@ type BareMetalHostSpec struct {
 	// architecture is the CPU architecture of the host, e.g. "x86_64" or "aarch64". If unset,
 	// eventually populated by inspection.
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	Architecture string `json:"architecture,omitempty"`
 
 	// disablePowerOff controls power off of the node. When set to true, power off of the node will be disabled,
 	// instead, a reboot will be used in place of power on/off
 	// +optional
-	DisablePowerOff bool `json:"disablePowerOff,omitempty"`
+	DisablePowerOff bool `json:"disablePowerOff,omitempty"` //nolint:kubeapilinter // false is the default and means unset; a pointer would not round-trip through v1alpha1
 
 	// inspectionMode specifies the mode for host inspection.
 	// "disabled" - no inspection will be performed
@@ -774,6 +794,7 @@ type Image struct {
 	// checksum is the checksum for the image. Required for all formats
 	// except for "live-iso" and OCI images (oci://).
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	Checksum string `json:"checksum,omitempty"`
 
 	// checksumType is the checksum algorithm for the image, e.g sha256 or sha512.
@@ -788,7 +809,7 @@ type Image struct {
 	// be live-booted and not deployed to disk.
 	// +kubebuilder:validation:Enum=raw;qcow2;live-iso
 	// +optional
-	Format *string `json:"format,omitempty"`
+	Format *string `json:"format,omitempty"` //nolint:kubeapilinter // pointer matches v1alpha1; removing it would change the Go type and the conversion
 
 	// ociAuthSecretName optionally names a Docker-config secret containing
 	// registry credentials for oci:// images. Must be in the same namespace
@@ -827,6 +848,7 @@ type CredentialsStatus struct {
 	Ref *corev1.SecretReference `json:"credentials,omitempty"`
 	// credentialsVersion is the resource version of the credentials secret.
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	Version string `json:"credentialsVersion,omitempty"`
 }
 
@@ -860,11 +882,11 @@ const (
 type DetachedAnnotationArguments struct {
 	// deleteAction indicates the desired delete logic when the detached annotation is present
 	// +optional
-	DeleteAction DetachedDeleteAction `json:"deleteAction,omitempty"`
+	DeleteAction DetachedDeleteAction `json:"deleteAction,omitempty"` //nolint:kubeapilinter // empty is treated as delete; v1alpha1 has no enum, so one is not added here
 
 	// force indicates if detaching should be forced regardless of the host's state
 	// +optional
-	Force bool `json:"force,omitempty"`
+	Force bool `json:"force,omitempty"` //nolint:kubeapilinter // false is the default and means unset; a pointer would not round-trip through v1alpha1
 }
 
 // Match compares the saved status information with the name and
@@ -889,11 +911,11 @@ type OperationMetric struct {
 	// start is the time the operation started.
 	// +optional
 	// +nullable
-	Start metav1.Time `json:"start,omitempty"`
+	Start metav1.Time `json:"start,omitempty"` //nolint:kubeapilinter // optional struct that Go always serializes; v1alpha1 uses a non-pointer field, so a pointer would not round-trip
 	// end is the time the operation ended.
 	// +optional
 	// +nullable
-	End metav1.Time `json:"end,omitempty"`
+	End metav1.Time `json:"end,omitempty"` //nolint:kubeapilinter // optional struct that Go always serializes; v1alpha1 uses a non-pointer field, so a pointer would not round-trip
 }
 
 // Duration returns the length of time that was spent on the
@@ -910,16 +932,16 @@ func (om OperationMetric) Duration() time.Duration {
 type OperationHistory struct {
 	// register holds the metrics of the registration operation.
 	// +optional
-	Register OperationMetric `json:"register,omitempty"`
+	Register OperationMetric `json:"register,omitempty"` //nolint:kubeapilinter // optional struct that Go always serializes; v1alpha1 uses a non-pointer field, so a pointer would not round-trip
 	// inspect holds the metrics of the inspection operation.
 	// +optional
-	Inspect OperationMetric `json:"inspect,omitempty"`
+	Inspect OperationMetric `json:"inspect,omitempty"` //nolint:kubeapilinter // optional struct that Go always serializes; v1alpha1 uses a non-pointer field, so a pointer would not round-trip
 	// provision holds the metrics of the provisioning operation.
 	// +optional
-	Provision OperationMetric `json:"provision,omitempty"`
+	Provision OperationMetric `json:"provision,omitempty"` //nolint:kubeapilinter // optional struct that Go always serializes; v1alpha1 uses a non-pointer field, so a pointer would not round-trip
 	// deprovision holds the metrics of the deprovisioning operation.
 	// +optional
-	Deprovision OperationMetric `json:"deprovision,omitempty"`
+	Deprovision OperationMetric `json:"deprovision,omitempty"` //nolint:kubeapilinter // optional struct that Go always serializes; v1alpha1 uses a non-pointer field, so a pointer would not round-trip
 }
 
 // AppliedNetworkAttachmentConfig records the port configuration that was last successfully
@@ -976,11 +998,11 @@ type BareMetalHostStatus struct {
 
 	// goodCredentials is the last credentials we were able to validate as working.
 	// +optional
-	GoodCredentials CredentialsStatus `json:"goodCredentials,omitempty"`
+	GoodCredentials CredentialsStatus `json:"goodCredentials,omitempty"` //nolint:kubeapilinter // optional struct that Go always serializes; v1alpha1 uses a non-pointer field, so a pointer would not round-trip
 
 	// triedCredentials is the last credentials we sent to the provisioning backend.
 	// +optional
-	TriedCredentials CredentialsStatus `json:"triedCredentials,omitempty"`
+	TriedCredentials CredentialsStatus `json:"triedCredentials,omitempty"` //nolint:kubeapilinter // optional struct that Go always serializes; v1alpha1 uses a non-pointer field, so a pointer would not round-trip
 
 	// errorMessage is the last error message reported by the provisioning subsystem.
 	// +required
@@ -995,12 +1017,12 @@ type BareMetalHostStatus struct {
 	// operationHistory holds information about operations performed
 	// on this host.
 	// +optional
-	OperationHistory OperationHistory `json:"operationHistory,omitempty"`
+	OperationHistory OperationHistory `json:"operationHistory,omitempty"` //nolint:kubeapilinter // optional struct that Go always serializes; v1alpha1 uses a non-pointer field, so a pointer would not round-trip
 
 	// errorCount records how many times the host has encoutered an error since the last successful operation
 	// +optional
 	// +default=0
-	ErrorCount int32 `json:"errorCount,omitempty"`
+	ErrorCount int32 `json:"errorCount,omitempty"` //nolint:kubeapilinter // 0 is the default and means no errors; a pointer would not round-trip through v1alpha1
 
 	// provisioningFailCount records how many times provisioning has failed
 	// consecutively for the current image. Unlike ErrorCount, it is not reset
@@ -1008,7 +1030,7 @@ type BareMetalHostStatus struct {
 	// a new image is specified.
 	// +optional
 	// +default=0
-	ProvisioningFailCount int32 `json:"provisioningFailCount,omitempty"`
+	ProvisioningFailCount int32 `json:"provisioningFailCount,omitempty"` //nolint:kubeapilinter // 0 is the default and means no failures; a pointer would not round-trip through v1alpha1
 
 	// lastAttemptedImage stores the full image spec of the last provisioning
 	// attempt, used to detect user-initiated image changes (URL, checksum,
@@ -1039,7 +1061,7 @@ type ProvisionStatus struct {
 	// image holds the details of the last image successfully
 	// provisioned to the host.
 	// +optional
-	Image Image `json:"image,omitempty"`
+	Image Image `json:"image,omitempty"` //nolint:kubeapilinter // optional struct that Go always serializes; v1alpha1 uses a non-pointer field, so a pointer would not round-trip
 
 	// rootDeviceHints is the root device hints used to provision the host.
 	// +optional
@@ -1080,10 +1102,10 @@ type BareMetalHost struct {
 
 	// spec is the desired state of the BareMetalHost.
 	// +optional
-	Spec BareMetalHostSpec `json:"spec,omitempty"`
+	Spec BareMetalHostSpec `json:"spec,omitempty"` //nolint:kubeapilinter // optional struct that Go always serializes; v1alpha1 uses a non-pointer field, so a pointer would not round-trip
 	// status is the observed state of the BareMetalHost.
 	// +optional
-	Status BareMetalHostStatus `json:"status,omitempty"`
+	Status BareMetalHostStatus `json:"status,omitempty"` //nolint:kubeapilinter // optional struct that Go always serializes; v1alpha1 uses a non-pointer field, so a pointer would not round-trip
 }
 
 // GetConditions returns the set of conditions for this object.

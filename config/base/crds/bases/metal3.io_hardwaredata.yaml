@@ -309,22 +309,27 @@ spec:
                         deviceID:
                           description: deviceID is the PCI device ID of the device,
                             e.g. "1234".
+                          minLength: 1
                           type: string
                         deviceInfo:
                           description: deviceInfo is a human readable description
                             of the device.
+                          minLength: 1
                           type: string
                         pciAddress:
                           description: pciAddress is the PCI address of the device,
                             e.g. "0000:3b:00.0".
+                          minLength: 1
                           type: string
                         type:
                           description: type is the type of the accelerator device,
                             e.g. "GPU".
+                          minLength: 1
                           type: string
                         vendorID:
                           description: vendorID is the PCI vendor ID of the device,
                             e.g. "abcd".
+                          minLength: 1
                           type: string
                       type: object
                     type: array
@@ -334,6 +339,7 @@ spec:
                     properties:
                       arch:
                         description: arch is the CPU architecture, e.g. "x86_64".
+                        minLength: 1
                         type: string
                       clockMegahertz:
                         description: clockMegahertz is the CPU clock speed in megahertz.
@@ -347,6 +353,7 @@ spec:
                         x-kubernetes-list-type: atomic
                       model:
                         description: model is the CPU model name.
+                        minLength: 1
                         type: string
                       threadCount:
                         description: threadCount is the number of CPU threads.
@@ -361,18 +368,22 @@ spec:
                         properties:
                           date:
                             description: date is the release/build date for this BIOS
+                            minLength: 1
                             type: string
                           vendor:
                             description: vendor is the vendor name for this BIOS
+                            minLength: 1
                             type: string
                           version:
                             description: version is the version of the BIOS
+                            minLength: 1
                             type: string
                         type: object
                     type: object
                   hostname:
                     description: hostname is the name of the host at the inspection
                       time.
+                    minLength: 1
                     type: string
                   nics:
                     description: nics is the list of network interfaces for the host.
@@ -382,43 +393,52 @@ spec:
                         deviceID:
                           description: deviceID is the PCI device ID of the NIC, e.g.
                             "0x1572"
+                          minLength: 1
                           type: string
                         infinibandClientID:
                           description: |-
                             infinibandClientID is the InfiniBand client ID of the interface, as discovered by Ironic.
                             Only set for InfiniBand interfaces.
+                          minLength: 1
                           type: string
                         ip:
                           description: |-
                             ip is the IP address of the interface. This will be an IPv4 or IPv6 address
                             if one is present.  If both IPv4 and IPv6 addresses are present in a
                             dual-stack environment, two nics will be output, one with each IP.
+                          minLength: 1
                           type: string
                         lldp:
                           description: lldp data for this interface
                           properties:
                             portID:
                               description: portID is the switch port ID from LLDP
+                              minLength: 1
                               type: string
                             switchID:
                               description: switchID is the switch chassis ID from
                                 LLDP
+                              minLength: 1
                               type: string
                             switchSystemName:
                               description: switchSystemName is the switch system name
                                 from LLDP
+                              minLength: 1
                               type: string
                           type: object
                         mac:
                           description: mac is the device MAC address.
+                          minLength: 17
                           pattern: '[0-9a-fA-F]{2}(:[0-9a-fA-F]{2}){5}'
                           type: string
                         name:
                           description: name is the name of the network interface,
                             e.g. "en0"
+                          minLength: 1
                           type: string
                         pciAddress:
                           description: pciAddress is the NIC PCI address
+                          minLength: 1
                           type: string
                         pxe:
                           description: pxe indicates whether the NIC is PXE bootable.
@@ -431,6 +451,7 @@ spec:
                         vendor:
                           description: vendor is the PCI vendor ID of the NIC, e.g.
                             "0x8086"
+                          minLength: 1
                           type: string
                         vlanId:
                           description: vlanId is the untagged VLAN ID
@@ -451,6 +472,7 @@ spec:
                                 type: integer
                               name:
                                 description: name is the VLAN name.
+                                minLength: 1
                                 type: string
                             type: object
                           type: array
@@ -480,15 +502,18 @@ spec:
                           x-kubernetes-list-type: atomic
                         hctl:
                           description: hctl is the SCSI location of the device
+                          minLength: 1
                           type: string
                         model:
                           description: model is the hardware model of the device.
+                          minLength: 1
                           type: string
                         name:
                           description: |-
                             name is a Linux device name of the disk, e.g.
                             "/dev/disk/by-path/pci-0000:01:00.0-scsi-0:2:0:0". This will be a name
                             that is stable across reboots if one is available.
+                          minLength: 1
                           type: string
                         rotational:
                           description: |-
@@ -499,6 +524,7 @@ spec:
                           type: boolean
                         serialNumber:
                           description: serialNumber is the serial number of the device
+                          minLength: 1
                           type: string
                         sizeBytes:
                           description: sizeBytes is the size of the disk in Bytes
@@ -514,16 +540,20 @@ spec:
                           type: string
                         vendor:
                           description: vendor is the name of the vendor of the device
+                          minLength: 1
                           type: string
                         wwn:
                           description: wwn is the WWN of the device
+                          minLength: 1
                           type: string
                         wwnVendorExtension:
                           description: wwnVendorExtension is the WWN Vendor extension
                             of the device
+                          minLength: 1
                           type: string
                         wwnWithExtension:
                           description: wwnWithExtension is the WWN with the extension
+                          minLength: 1
                           type: string
                       type: object
                     type: array
@@ -533,12 +563,15 @@ spec:
                     properties:
                       manufacturer:
                         description: manufacturer is the system manufacturer.
+                        minLength: 1
                         type: string
                       productName:
                         description: productName is the system product name.
+                        minLength: 1
                         type: string
                       serialNumber:
                         description: serialNumber is the system serial number.
+                        minLength: 1
                         type: string
                     type: object
                 type: object

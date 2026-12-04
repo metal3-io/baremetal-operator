@@ -954,7 +954,7 @@ type BareMetalHostStatus struct {
 	// operationalStatus holds the status of the host
 	// +required
 	// +kubebuilder:validation:Enum="";OK;discovered;error;delayed;detached;servicing
-	OperationalStatus OperationalStatus `json:"operationalStatus"`
+	OperationalStatus OperationalStatus `json:"operationalStatus"` //nolint:kubeapilinter // Always set by the controller, kept required as before.
 
 	// errorType indicates the type of failure encountered when the
 	// OperationalStatus is OperationalStatusError
@@ -967,7 +967,7 @@ type BareMetalHostStatus struct {
 	LastUpdated *metav1.Time `json:"lastUpdated,omitempty"`
 
 	// provisioning holds information tracked by the provisioner.
-	// +required
+	// +optional
 	Provisioning ProvisionStatus `json:"provisioning"`
 
 	// goodCredentials is the last credentials we were able to validate as working.
@@ -979,14 +979,14 @@ type BareMetalHostStatus struct {
 	TriedCredentials CredentialsStatus `json:"triedCredentials,omitempty"`
 
 	// errorMessage is the last error message reported by the provisioning subsystem.
-	// +required
-	ErrorMessage string `json:"errorMessage"`
+	// +optional
+	ErrorMessage string `json:"errorMessage,omitempty"`
 
 	// poweredOn is the currently detected power state of the host. This field may get
 	// briefly out of sync with the actual state of the hardware while
 	// provisioning processes are running.
 	// +required
-	PoweredOn bool `json:"poweredOn"`
+	PoweredOn bool `json:"poweredOn"` //nolint:kubeapilinter // Always set by the controller, kept required as before.
 
 	// operationHistory holds information about operations performed
 	// on this host.

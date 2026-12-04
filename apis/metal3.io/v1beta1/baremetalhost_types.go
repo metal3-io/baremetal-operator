@@ -471,7 +471,6 @@ type RAIDConfig struct {
 	// hardwareRAIDVolumes is the list of logical disks for hardware RAID, if rootDeviceHints isn't used, first volume is root volume.
 	// You can set the value of this field to `[]` to clear all the hardware RAID configurations.
 	// +optional
-	// +nullable
 	// +listType=atomic
 	HardwareRAIDVolumes []HardwareRAIDVolume `json:"hardwareRAIDVolumes"`
 
@@ -485,7 +484,6 @@ type RAIDConfig struct {
 	// Software RAID will always be deleted.
 	// +kubebuilder:validation:MaxItems=2
 	// +optional
-	// +nullable
 	// +listType=atomic
 	SoftwareRAIDVolumes []SoftwareRAIDVolume `json:"softwareRAIDVolumes"`
 }
@@ -888,11 +886,9 @@ func (cs CredentialsStatus) Match(secret corev1.Secret) bool {
 type OperationMetric struct {
 	// start is the time the operation started.
 	// +optional
-	// +nullable
 	Start metav1.Time `json:"start,omitempty"`
 	// end is the time the operation ended.
 	// +optional
-	// +nullable
 	End metav1.Time `json:"end,omitempty"`
 }
 

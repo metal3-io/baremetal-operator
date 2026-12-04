@@ -34,6 +34,7 @@ linters:
             - nodurations
             - nofloats
             - nomaps
+            - nonullable
             - nophase
             - noreferences
             - notimestamp

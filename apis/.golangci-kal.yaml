@@ -31,6 +31,7 @@ linters:
             - duplicatemarkers
             - integers
             - jsontags
+            - maxlength
             - nodurations
             - nofloats
             - nomaps

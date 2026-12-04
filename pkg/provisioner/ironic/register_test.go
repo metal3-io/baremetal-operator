@@ -735,6 +735,139 @@ func TestRegisterExistingSteadyStateNoUpdate(t *testing.T) {
 	}
 }
 
+func TestRegisterLiveISOAdoptionInfo(t *testing.T) {
+	liveFormat := "live-iso"
+	liveISO := &metal3api.Image{URL: "http://images.test/live.iso", DiskFormat: &liveFormat}
+	rawImage := &metal3api.Image{URL: "http://images.test/disk.img", Checksum: "thechecksum", ChecksumType: "sha256"}
+
+	testCases := []struct {
+		name            string
+		image           *metal3api.Image
+		hasCustomDeploy bool
+		state           metal3api.ProvisioningState
+		provisionState  nodes.ProvisionState
+		instanceInfo    map[string]any
+		expectBootISO   bool
+	}{
+		{
+			name:           "provisioned live ISO, manageable after re-registration",
+			image:          liveISO,
+			state:          metal3api.StateProvisioned,
+			provisionState: nodes.Manageable,
+			expectBootISO:  true,
+		},
+		{
+			name:           "provisioned live ISO, adoption failed",
+			image:          liveISO,
+			state:          metal3api.StateProvisioned,
+			provisionState: nodes.AdoptFail,
+			expectBootISO:  true,
+		},
+		{
+			name:           "externally provisioned live ISO",
+			image:          liveISO,
+			state:          metal3api.StateExternallyProvisioned,
+			provisionState: nodes.Manageable,
+			expectBootISO:  true,
+		},
+		{
+			name:           "deprovisioning live ISO, adoption failed",
+			image:          liveISO,
+			state:          metal3api.StateDeprovisioning,
+			provisionState: nodes.AdoptFail,
+			expectBootISO:  true,
+		},
+		{
+			name:           "deprovisioning live ISO, manageable",
+			image:          liveISO,
+			state:          metal3api.StateDeprovisioning,
+			provisionState: nodes.Manageable,
+		},
+		{
+			name:           "provisioned live ISO, boot_iso already set",
+			image:          liveISO,
+			state:          metal3api.StateProvisioned,
+			provisionState: nodes.Manageable,
+			instanceInfo:   map[string]any{"boot_iso": liveISO.URL},
+		},
+		{
+			name:           "provisioning live ISO",
+			image:          liveISO,
+			state:          metal3api.StateProvisioning,
+			provisionState: nodes.Manageable,
+		},
+		{
+			name:           "provisioned raw image",
+			image:          rawImage,
+			state:          metal3api.StateProvisioned,
+			provisionState: nodes.Manageable,
+		},
+		{
+			name:            "provisioned custom deploy",
+			image:           liveISO,
+			hasCustomDeploy: true,
+			state:           metal3api.StateProvisioned,
+			provisionState:  nodes.Manageable,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			host := makeHost()
+			host.Status.Provisioning.ID = "uuid"
+
+			deployInterface := ""
+			if tc.image.IsLiveISO() {
+				deployInterface = "ramdisk"
+			}
+			if tc.hasCustomDeploy {
+				deployInterface = "custom-agent"
+			}
+
+			node := nodes.Node{
+				Name:            host.Namespace + nameSeparator + host.Name,
+				UUID:            "uuid",
+				ProvisionState:  string(tc.provisionState),
+				DeployInterface: deployInterface,
+				InstanceInfo:    tc.instanceInfo,
+			}
+			// Like Ironic, answer the update with the node itself, so that
+			// Register keeps seeing the same provision state.
+			ironic := testserver.NewIronic(t).Node(node).NodeUpdate(node)
+			ironic.Start()
+			defer ironic.Stop()
+
+			auth := clients.AuthConfig{Type: clients.NoAuth}
+			prov, err := newProvisionerWithSettings(host, bmc.Credentials{}, nullEventPublisher, ironic.Endpoint(), auth)
+			require.NoError(t, err)
+
+			data := provisioner.ManagementAccessData{
+				State:           tc.state,
+				CurrentImage:    tc.image,
+				HasCustomDeploy: tc.hasCustomDeploy,
+			}
+			result, _, err := prov.Register(t.Context(), data, false, false)
+			require.NoError(t, err)
+			assert.Empty(t, result.ErrorMessage)
+
+			var bootISO *nodes.UpdateOperation
+			for _, update := range ironic.GetLastNodeUpdateRequestFor("uuid") {
+				if update.Path == "/instance_info/boot_iso" {
+					bootISO = &update
+				}
+				assert.NotEqual(t, "/deploy_interface", update.Path, "deploy_interface must not change")
+			}
+			if tc.expectBootISO {
+				require.NotNil(t, bootISO, "expected boot_iso in the node update")
+				assert.Equal(t, nodes.AddOp, bootISO.Op)
+				assert.Equal(t, liveISO.URL, bootISO.Value)
+			} else {
+				assert.Nil(t, bootISO, "unexpected boot_iso in the node update")
+			}
+		})
+	}
+}
+
 func TestRegisterExistingNodeWaiting(t *testing.T) {
 	statuses := []nodes.ProvisionState{
 		nodes.Enroll,

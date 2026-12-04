@@ -139,6 +139,11 @@ Hosts with the `baremetalhost.metal3.io/detached` annotation also skip
 power-off and deprovisioning and go straight to `deleting`
 (see [Operational status](#operational-status)).
 
+Power-off and deletion do not wait for provisioning capacity, even when
+the host was previously delayed. Deprovisioning still requires capacity.
+When cleanup starts, a stale `delayed` operational status becomes `OK`,
+or `error` if an error is still recorded. Error details are preserved.
+
 ### Deleting
 
 The host record is being removed from Kubernetes, including Ironic
@@ -157,7 +162,9 @@ registration and owned resources such as `HardwareData`.
   the host starts waiting. The host is no longer delayed once
   `status.operationalStatus` goes back to `OK`
 - `detached` — the `baremetalhost.metal3.io/detached` annotation is
-  set; the provisioner is not managing the host
+  set; the provisioner is not managing the host. Detachment does not wait
+  for provisioning capacity, but still requires a stable provisioning
+  state unless the annotation requests forced detachment
 - `servicing` — a live firmware update is in progress on a provisioned
   host
 

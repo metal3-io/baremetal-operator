@@ -412,7 +412,8 @@ func (p *ironicProvisioner) updateNodePort(ctx context.Context, existingPort por
 }
 
 // configureNode configures Node properties that are not related to any specific provisioning phase.
-// It populates the AutomatedClean field, as well as capabilities and architecture in Properties.
+// It populates the AutomatedClean field, as well as capabilities, architecture and the list of
+// block devices to skip on cleaning in Properties.
 // It also calls setDeployImage to populate IPA parameters in DriverInfo and
 // checks if the required PreprovisioningImage is provided and ready.
 func (p *ironicProvisioner) configureNode(ctx context.Context, data provisioner.ManagementAccessData, ironicNode *nodes.Node, bmcAccess bmc.AccessDetails) (result provisioner.Result, err error) {
@@ -427,6 +428,9 @@ func (p *ironicProvisioner) configureNode(ctx context.Context, data provisioner.
 
 	opts := clients.UpdateOptsData{
 		"capabilities": buildCapabilitiesValue(ironicNode, data.BootMode),
+		// The agent reads the list from the node on every cleaning, manual
+		// or automated. An empty list removes the property.
+		"skip_block_devices": devicehints.MakeSkipList(data.SkipCleaningDevices),
 	}
 	if data.CPUArchitecture != "" {
 		opts["cpu_arch"] = data.CPUArchitecture

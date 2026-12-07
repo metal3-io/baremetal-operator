@@ -805,6 +805,112 @@ func TestRegisterExistingNodeWaiting(t *testing.T) {
 	}
 }
 
+func TestRegisterSkipCleaningDevices(t *testing.T) {
+	rotational := true
+	skipList := []any{
+		map[string]any{"rotational": "true"},
+		map[string]any{"model": "<in> model"},
+	}
+	devices := []metal3api.RootDeviceHints{
+		{Rotational: &rotational},
+		{Model: "model"},
+	}
+
+	for _, tc := range []struct {
+		Scenario string
+		Current  any
+		Devices  []metal3api.RootDeviceHints
+		Expected *nodes.UpdateOperation
+	}{
+		{
+			Scenario: "added",
+			Devices:  devices,
+			Expected: &nodes.UpdateOperation{
+				Op:    nodes.AddOp,
+				Path:  "/properties/skip_block_devices",
+				Value: skipList,
+			},
+		},
+		{
+			Scenario: "unchanged",
+			Current:  skipList,
+			Devices:  devices,
+		},
+		{
+			Scenario: "changed",
+			Current:  skipList,
+			Devices:  devices[:1],
+			Expected: &nodes.UpdateOperation{
+				Op:    nodes.AddOp,
+				Path:  "/properties/skip_block_devices",
+				Value: skipList[:1],
+			},
+		},
+		{
+			Scenario: "removed",
+			Current:  skipList,
+			Expected: &nodes.UpdateOperation{
+				Op:   nodes.RemoveOp,
+				Path: "/properties/skip_block_devices",
+			},
+		},
+		{
+			Scenario: "never-set",
+		},
+	} {
+		t.Run(tc.Scenario, func(t *testing.T) {
+			host := makeHost()
+			host.Spec.BootMACAddress = ""
+			host.Status.Provisioning.ID = "uuid"
+
+			properties := map[string]any{"capabilities": ""}
+			if tc.Current != nil {
+				properties["skip_block_devices"] = tc.Current
+			}
+			node := nodes.Node{
+				Name:           host.Namespace + nameSeparator + host.Name,
+				UUID:           "uuid", // to match status in host
+				ProvisionState: string(nodes.Manageable),
+				AutomatedClean: new(true),
+				DriverInfo: map[string]any{
+					"deploy_kernel":  "http://deploy.test/ipa.kernel",
+					"deploy_ramdisk": "http://deploy.test/ipa.initramfs",
+					"test_address":   "test.bmc",
+					"test_username":  "",
+					"test_password":  "******", // ironic returns a placeholder
+					"test_port":      "42",
+				},
+				Properties: properties,
+			}
+			ironic := testserver.NewIronic(t).Node(node).NodeUpdate(nodes.Node{
+				UUID: "uuid",
+			}).WithNodeStatesProvisionUpdate(node.UUID)
+			ironic.Start()
+			defer ironic.Stop()
+
+			auth := clients.AuthConfig{Type: clients.NoAuth}
+			prov, err := newProvisionerWithSettings(host, bmc.Credentials{}, nullEventPublisher, ironic.Endpoint(), auth)
+			require.NoError(t, err)
+
+			result, _, err := prov.Register(t.Context(), provisioner.ManagementAccessData{
+				SkipCleaningDevices: tc.Devices,
+			}, false, false)
+			require.NoError(t, err)
+			assert.Empty(t, result.ErrorMessage)
+
+			updates := ironic.GetLastNodeUpdateRequestFor("uuid")
+			if tc.Expected == nil {
+				assert.Empty(t, updates)
+				return
+			}
+			require.Len(t, updates, 1)
+			assert.Equal(t, tc.Expected.Op, updates[0].Op)
+			assert.Equal(t, tc.Expected.Path, updates[0].Path)
+			assert.Equal(t, tc.Expected.Value, updates[0].Value)
+		})
+	}
+}
+
 func TestRegisterNewCredentials(t *testing.T) {
 	// Create a host without a bootMACAddress and with a BMC that
 	// does not require one.

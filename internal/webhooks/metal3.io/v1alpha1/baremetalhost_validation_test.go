@@ -524,6 +524,50 @@ func TestValidateCreate(t *testing.T) {
 			wantedErr: "",
 		},
 		{
+			name: "validSkipCleaningDevices",
+			newBMH: &metal3api.BareMetalHost{
+				TypeMeta:   tm,
+				ObjectMeta: om,
+				Spec: metal3api.BareMetalHostSpec{
+					SkipCleaningDevices: []metal3api.RootDeviceHints{
+						{Model: "model"},
+						{DeviceName: "/dev/sdb"},
+					},
+				},
+			},
+			oldBMH:    nil,
+			wantedErr: "",
+		},
+		{
+			name: "emptySkipCleaningDevice",
+			newBMH: &metal3api.BareMetalHost{
+				TypeMeta:   tm,
+				ObjectMeta: om,
+				Spec: metal3api.BareMetalHostSpec{
+					SkipCleaningDevices: []metal3api.RootDeviceHints{
+						{Model: "model"},
+						{},
+					},
+				},
+			},
+			oldBMH:    nil,
+			wantedErr: "skipCleaningDevices[1] must set at least one hint",
+		},
+		{
+			name: "invalidSkipCleaningDeviceName",
+			newBMH: &metal3api.BareMetalHost{
+				TypeMeta:   tm,
+				ObjectMeta: om,
+				Spec: metal3api.BareMetalHostSpec{
+					SkipCleaningDevices: []metal3api.RootDeviceHints{
+						{DeviceName: "sdb"},
+					},
+				},
+			},
+			oldBMH:    nil,
+			wantedErr: "skipCleaningDevices[0]: device name of root device hint must be a /dev/ path, not \"sdb\"",
+		},
+		{
 			name: "validRootDeviceHintByPath",
 			newBMH: &metal3api.BareMetalHost{
 				TypeMeta:   tm,

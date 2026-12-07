@@ -66,17 +66,22 @@ func (src *BareMetalHost) ConvertTo(dstRaw conversion.Hub) error {
 		}
 	}
 
-	// Placeholder for processing the conversion-data annotation which holds
-	// data that cannot be represented in v1alpha1, but was present in the
-	// v1beta1 object.
-	// restored := &BareMetalHost{}
-	// hasRestored, err := UnmarshalData(dst, restored)
-	// if err != nil {
-	// 	return err
-	// }
-	// if hasRestored {
-	// 	// Process the restored data as needed.
-	// }
+	// Restore what v1alpha1 cannot represent from the stashed v1beta1 object.
+	restored := &metal3apiv1beta1.BareMetalHost{}
+	hasRestored, err := UnmarshalData(dst, restored)
+	if err != nil {
+		return err
+	}
+	if hasRestored {
+		// v1alpha1 cannot tell an unset powerState from poweredOff.
+		if restored.Spec.PowerState == "" && !src.Spec.Online {
+			dst.Spec.PowerState = ""
+		}
+		// v1alpha1 also cannot represent an unknown status power state.
+		if !src.Status.PoweredOn && restored.Status.PowerState != metal3apiv1beta1.PowerStateOn {
+			dst.Status.PowerState = restored.Status.PowerState
+		}
+	}
 
 	// Stash the v1alpha1 object so that ConvertFrom can restore what v1beta1
 	// cannot represent, including Spec/Status.HardwareProfile and
@@ -164,15 +169,15 @@ func (dst *BareMetalHost) ConvertFrom(srcRaw conversion.Hub) error {
 }
 
 // Convert_v1alpha1_BareMetalHostSpec_To_v1beta1_BareMetalHostSpec converts
-// the BareMetalHostSpec to v1beta1, where the online field is renamed to
-// poweredOn. Spec.HardwareProfile has no peer at all, so ConvertTo preserves
+// the BareMetalHostSpec to v1beta1, where the online bool is replaced by the
+// powerState enum. Spec.HardwareProfile has no peer at all, so ConvertTo preserves
 // it in the conversion-data annotation instead.
 func Convert_v1alpha1_BareMetalHostSpec_To_v1beta1_BareMetalHostSpec(in *BareMetalHostSpec, out *metal3apiv1beta1.BareMetalHostSpec, s apiconversion.Scope) error {
 	if err := autoConvert_v1alpha1_BareMetalHostSpec_To_v1beta1_BareMetalHostSpec(in, out, s); err != nil {
 		return err
 	}
 
-	out.PoweredOn = in.Online
+	out.PowerState = powerStateFromBool(in.Online)
 
 	// The userData, networkData and metaData Secret references are replaced by
 	// their names in v1beta1. The namespace is dropped since v1beta1 always uses
@@ -191,7 +196,7 @@ func Convert_v1beta1_BareMetalHostSpec_To_v1alpha1_BareMetalHostSpec(in *metal3a
 		return err
 	}
 
-	out.Online = in.PoweredOn
+	out.Online = in.PowerState == metal3apiv1beta1.PowerStateOn
 
 	// The userDataName, networkDataName and metaDataName fields are converted to
 	// Secret references with only the name set. The spec does not know the
@@ -408,8 +413,32 @@ func Convert_v1beta1_RootDeviceHints_To_v1alpha1_RootDeviceHints(in *metal3apiv1
 // the spoke status to the hub status. It is written by hand because
 // Status.HardwareProfile and Status.HardwareDetails have no peer in v1beta1;
 // both are preserved in the conversion-data annotation by ConvertTo instead.
+// The poweredOn bool is replaced by the powerState enum.
 func Convert_v1alpha1_BareMetalHostStatus_To_v1beta1_BareMetalHostStatus(in *BareMetalHostStatus, out *metal3apiv1beta1.BareMetalHostStatus, s apiconversion.Scope) error {
-	return autoConvert_v1alpha1_BareMetalHostStatus_To_v1beta1_BareMetalHostStatus(in, out, s)
+	if err := autoConvert_v1alpha1_BareMetalHostStatus_To_v1beta1_BareMetalHostStatus(in, out, s); err != nil {
+		return err
+	}
+	out.PowerState = powerStateFromBool(in.PoweredOn)
+	return nil
+}
+
+// Convert_v1beta1_BareMetalHostStatus_To_v1alpha1_BareMetalHostStatus converts
+// the hub status to the spoke status, where the powerState enum is replaced by
+// the poweredOn bool.
+func Convert_v1beta1_BareMetalHostStatus_To_v1alpha1_BareMetalHostStatus(in *metal3apiv1beta1.BareMetalHostStatus, out *BareMetalHostStatus, s apiconversion.Scope) error {
+	if err := autoConvert_v1beta1_BareMetalHostStatus_To_v1alpha1_BareMetalHostStatus(in, out, s); err != nil {
+		return err
+	}
+	out.PoweredOn = in.PowerState == metal3apiv1beta1.PowerStateOn
+	return nil
+}
+
+// powerStateFromBool converts a v1alpha1 power bool to the v1beta1 enum.
+func powerStateFromBool(poweredOn bool) metal3apiv1beta1.PowerState {
+	if poweredOn {
+		return metal3apiv1beta1.PowerStateOn
+	}
+	return metal3apiv1beta1.PowerStateOff
 }
 
 // secretReferenceName returns the name of the Secret reference, or an empty

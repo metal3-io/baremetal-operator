@@ -299,45 +299,30 @@ func skipReconcileSubresource(host *metal3api.BareMetalHost, logger logr.Logger)
 	return false
 }
 
-// isStableDetachState reports states where a host may be detached without force.
-// Servicing keeps Provisioned and ExternallyProvisioned, so these states must
-// still honor {"force":true}.
-func isStableDetachState(state metal3api.ProvisioningState) bool {
-	switch state {
-	case metal3api.StateProvisioned, metal3api.StateExternallyProvisioned, metal3api.StateReady, metal3api.StateAvailable:
-		return true
-	default:
-		return false
-	}
-}
-
 func (hsm *hostStateMachine) checkDetachedHost(ctx context.Context, info *reconcileInfo) (result actionResult) {
 	// If the detached annotation is set we remove any host from the
 	// provisioner and take no further action
 	// Note this doesn't change the current state, only the OperationalStatus
 	if hasDetachedAnnotation(hsm.Host) {
-		// Deleting is handled before parsing. A malformed value such as "true"
-		// must not add an error log on that path, and deletion stays unchanged.
 		state := info.host.Status.Provisioning.State
-		if state != metal3api.StateDeleting {
+		if state == metal3api.StateDeleting {
+			// No point in detaching a host that is being deleted already
+		} else {
 			annotation, err := getDetachedAnnotation(hsm.Host)
-			if err != nil && !isStableDetachState(state) {
-				// FIXME(dtantsur): ignoring errors is not great and can cause a lot of confusion.
-				// However, we even document (in https://book.metal3.io/bmo/detached_annotation.html)
-				// that the value can be anything, so starting failing is a breaking change.
-				info.log.Error(err, "ignoring detached annotation value")
-			}
-			// Stable states previously skipped parsing, so a non-JSON value there
-			// stays force=false and does not log.
-			force := err == nil && annotation != nil && annotation.Force
-
-			switch {
-			case isStableDetachState(state):
+			force := annotation != nil && annotation.Force
+			switch state {
+			case metal3api.StateProvisioned, metal3api.StateExternallyProvisioned, metal3api.StateReady, metal3api.StateAvailable:
 				if force {
 					info.log.Info("forcing detach of host", LogFieldProvisioningState, state)
 				}
 				return hsm.Reconciler.detachHost(ctx, hsm.Provisioner, info, force)
 			default:
+				if err != nil {
+					// FIXME(dtantsur): ignoring errors is not great and can cause a lot of confusion.
+					// However, we even document (in https://book.metal3.io/bmo/detached_annotation.html)
+					// that the value can be anything, so starting failing is a breaking change.
+					info.log.Error(err, "ignoring detached annotation value")
+				}
 				if force {
 					info.log.Info("forcing detach of host", LogFieldProvisioningState, state)
 					return hsm.Reconciler.detachHost(ctx, hsm.Provisioner, info, true)

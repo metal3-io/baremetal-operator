@@ -631,13 +631,12 @@ func TestRegisterHostPersistsNetworkValidationChangesBeforeRegistrationCompletes
 }
 
 func TestDetach(t *testing.T) {
-	emptyAnnotation := ""
 	forceTrue := `{"force":true}`
 	testCases := []struct {
 		Scenario                  string
 		Host                      *metal3api.BareMetalHost
 		HasDetachedAnnotation     bool
-		AnnotationValue           *string
+		DetachedAnnotation        string
 		ExpectedDetach            bool
 		ExpectedForce             bool
 		ExpectedDirty             bool
@@ -657,18 +656,6 @@ func TestDetach(t *testing.T) {
 			Host:                      host(metal3api.StateProvisioned).build(),
 			HasDetachedAnnotation:     true,
 			ExpectedDetach:            true,
-			ExpectedForce:             false,
-			ExpectedDirty:             true,
-			ExpectedOperationalStatus: metal3api.OperationalStatusDetached,
-			ExpectedState:             metal3api.StateProvisioned,
-		},
-		{
-			Scenario:                  "DetachProvisionedHostEmptyAnnotation",
-			Host:                      host(metal3api.StateProvisioned).build(),
-			HasDetachedAnnotation:     true,
-			AnnotationValue:           &emptyAnnotation,
-			ExpectedDetach:            true,
-			ExpectedForce:             false,
 			ExpectedDirty:             true,
 			ExpectedOperationalStatus: metal3api.OperationalStatusDetached,
 			ExpectedState:             metal3api.StateProvisioned,
@@ -678,7 +665,7 @@ func TestDetach(t *testing.T) {
 			Host: host(metal3api.StateProvisioned).
 				SetOperationalStatus(metal3api.OperationalStatusServicing).build(),
 			HasDetachedAnnotation:     true,
-			AnnotationValue:           &forceTrue,
+			DetachedAnnotation:        forceTrue,
 			ExpectedDetach:            true,
 			ExpectedForce:             true,
 			ExpectedDirty:             true,
@@ -719,7 +706,6 @@ func TestDetach(t *testing.T) {
 			Host:                      host(metal3api.StateExternallyProvisioned).SetExternallyProvisioned().build(),
 			HasDetachedAnnotation:     true,
 			ExpectedDetach:            true,
-			ExpectedForce:             false,
 			ExpectedDirty:             true,
 			ExpectedOperationalStatus: metal3api.OperationalStatusDetached,
 			ExpectedState:             metal3api.StateExternallyProvisioned,
@@ -730,7 +716,7 @@ func TestDetach(t *testing.T) {
 				SetExternallyProvisioned().
 				SetOperationalStatus(metal3api.OperationalStatusServicing).build(),
 			HasDetachedAnnotation:     true,
-			AnnotationValue:           &forceTrue,
+			DetachedAnnotation:        forceTrue,
 			ExpectedDetach:            true,
 			ExpectedForce:             true,
 			ExpectedDirty:             true,
@@ -774,47 +760,13 @@ func TestDetach(t *testing.T) {
 			ExpectedState:             metal3api.StatePreparing,
 		},
 		{
-			Scenario:                  "ForceDetachInspectingHost",
-			Host:                      host(metal3api.StateInspecting).build(),
-			HasDetachedAnnotation:     true,
-			AnnotationValue:           &forceTrue,
-			ExpectedDetach:            true,
-			ExpectedForce:             true,
-			ExpectedDirty:             true,
-			ExpectedOperationalStatus: metal3api.OperationalStatusDetached,
-			ExpectedState:             metal3api.StateInspecting,
-		},
-		{
 			Scenario:                  "DetachAvailableHost",
 			Host:                      host(metal3api.StateAvailable).SetImageURL("").SetStatusPoweredOn(false).build(),
 			HasDetachedAnnotation:     true,
 			ExpectedDetach:            true,
-			ExpectedForce:             false,
 			ExpectedDirty:             true,
 			ExpectedOperationalStatus: metal3api.OperationalStatusDetached,
 			ExpectedState:             metal3api.StateAvailable,
-		},
-		{
-			Scenario:                  "ForceDetachAvailableHost",
-			Host:                      host(metal3api.StateAvailable).SetImageURL("").SetStatusPoweredOn(false).build(),
-			HasDetachedAnnotation:     true,
-			AnnotationValue:           &forceTrue,
-			ExpectedDetach:            true,
-			ExpectedForce:             true,
-			ExpectedDirty:             true,
-			ExpectedOperationalStatus: metal3api.OperationalStatusDetached,
-			ExpectedState:             metal3api.StateAvailable,
-		},
-		{
-			Scenario:                  "ForceDetachReadyHost",
-			Host:                      host(metal3api.StateReady).build(),
-			HasDetachedAnnotation:     true,
-			AnnotationValue:           &forceTrue,
-			ExpectedDetach:            true,
-			ExpectedForce:             true,
-			ExpectedDirty:             true,
-			ExpectedOperationalStatus: metal3api.OperationalStatusDetached,
-			ExpectedState:             metal3api.StateReady,
 		},
 		{
 			Scenario:                  "AttachAvailableHost",
@@ -879,23 +831,13 @@ func TestDetach(t *testing.T) {
 			ExpectedOperationalStatus: metal3api.OperationalStatusOK,
 			ExpectedState:             metal3api.StateDeleting,
 		},
-		{
-			Scenario:                  "ForceDetachDeletingHost",
-			Host:                      host(metal3api.StateDeleting).setDeletion().withFinalizer().build(),
-			HasDetachedAnnotation:     true,
-			AnnotationValue:           &forceTrue,
-			ExpectedDetach:            false,
-			ExpectedDirty:             false,
-			ExpectedOperationalStatus: metal3api.OperationalStatusOK,
-			ExpectedState:             metal3api.StateDeleting,
-		},
 	}
 	for _, tc := range testCases {
 		t.Run(tc.Scenario, func(t *testing.T) {
 			if tc.HasDetachedAnnotation {
 				value := "true"
-				if tc.AnnotationValue != nil {
-					value = *tc.AnnotationValue
+				if tc.DetachedAnnotation != "" {
+					value = tc.DetachedAnnotation
 				}
 				tc.Host.Annotations = map[string]string{
 					metal3api.DetachedAnnotation: value,

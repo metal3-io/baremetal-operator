@@ -305,9 +305,9 @@ func (hsm *hostStateMachine) checkDetachedHost(ctx context.Context, info *reconc
 	// Note this doesn't change the current state, only the OperationalStatus
 	if hasDetachedAnnotation(hsm.Host) {
 		state := info.host.Status.Provisioning.State
-		if state == metal3api.StateDeleting {
-			// No point in detaching a host that is being deleted already
-		} else {
+		// No point in detaching a host that is being deleted already.
+		// Skip parsing so a non-JSON annotation does not add an error log.
+		if state != metal3api.StateDeleting {
 			annotation, err := getDetachedAnnotation(hsm.Host)
 			force := annotation != nil && annotation.Force
 			switch state {

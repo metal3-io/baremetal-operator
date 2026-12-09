@@ -825,6 +825,55 @@ func TestDetach(t *testing.T) {
 	}
 }
 
+func TestDetachForce(t *testing.T) {
+	testCases := []struct {
+		Scenario      string
+		Host          *metal3api.BareMetalHost
+		Annotation    string
+		ExpectedForce bool
+	}{
+		{
+			Scenario:      "ForceServicingProvisionedHost",
+			Host:          host(metal3api.StateProvisioned).SetOperationalStatus(metal3api.OperationalStatusServicing).build(),
+			Annotation:    `{"force": true}`,
+			ExpectedForce: true,
+		},
+		{
+			Scenario:      "ForceExternallyProvisionedHost",
+			Host:          host(metal3api.StateExternallyProvisioned).build(),
+			Annotation:    `{"force": true}`,
+			ExpectedForce: true,
+		},
+		{
+			Scenario:      "EmptyArgumentsProvisionedHost",
+			Host:          host(metal3api.StateProvisioned).build(),
+			Annotation:    `{}`,
+			ExpectedForce: false,
+		},
+		{
+			Scenario:      "UnparsableValueProvisionedHost",
+			Host:          host(metal3api.StateProvisioned).build(),
+			Annotation:    "true",
+			ExpectedForce: false,
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.Scenario, func(t *testing.T) {
+			tc.Host.Annotations = map[string]string{
+				metal3api.DetachedAnnotation: tc.Annotation,
+			}
+			prov := newMockProvisioner()
+			reconciler := testNewReconciler(tc.Host)
+			hsm := newHostStateMachine(tc.Host, reconciler, prov, true)
+			info := makeDefaultReconcileInfo(tc.Host)
+			hsm.ReconcileState(t.Context(), info)
+
+			assert.True(t, prov.calledNoError("Detach"), "Detach was not called")
+			assert.Equal(t, tc.ExpectedForce, prov.detachForce, "force flag mismatch")
+		})
+	}
+}
+
 func TestDetachError(t *testing.T) {
 	testCases := []struct {
 		Scenario                  string
@@ -2078,6 +2127,7 @@ type mockProvisioner struct {
 	preprovImageFormats []metal3api.ImageFormat
 	provisionErr        error
 	provisionCalls      int
+	detachForce         bool
 }
 
 func (m *mockProvisioner) getNextResultByMethod(name string) (result provisioner.Result) {
@@ -2161,7 +2211,8 @@ func (m *mockProvisioner) Delete(_ context.Context) (result provisioner.Result, 
 	return m.getNextResultByMethod("Delete"), err
 }
 
-func (m *mockProvisioner) Detach(_ context.Context, _ bool) (result provisioner.Result, err error) {
+func (m *mockProvisioner) Detach(_ context.Context, force bool) (result provisioner.Result, err error) {
+	m.detachForce = force
 	res := m.getNextResultByMethod("Detach")
 	return res, err
 }

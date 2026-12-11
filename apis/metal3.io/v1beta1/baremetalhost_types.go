@@ -980,7 +980,7 @@ type BareMetalHostStatus struct {
 	// operationalStatus holds the status of the host
 	// +optional
 	// +kubebuilder:validation:Enum="";OK;discovered;error;delayed;detached;servicing
-	OperationalStatus OperationalStatus `json:"operationalStatus,omitempty"`
+	OperationalStatus OperationalStatus `json:"operationalStatus"` //nolint:kubeapilinter // Always set by the controller, kept required as before.
 
 	// errorType indicates the type of failure encountered when the
 	// OperationalStatus is OperationalStatusError

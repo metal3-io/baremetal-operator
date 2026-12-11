@@ -194,13 +194,6 @@ var _ = Describe("Associate a hostclaim to a BMH and delete the claim.", Label("
 			hostClaim.Spec.PoweredOn = true
 			Expect(helper.Patch(ctx, hostClaim)).To(Succeed())
 
-			By("Waiting for the BMH to be in provisioning state")
-			WaitForBmhInProvisioningState(ctx, WaitForBmhInProvisioningStateInput{
-				Client: clusterProxy.GetClient(),
-				Bmh:    *bmh,
-				State:  metal3api.StateProvisioning,
-			}, e2eConfig.GetIntervals(specName, "wait-provisioning")...)
-
 			By("Waiting for the BMH to become provisioned and running")
 			WaitForBmhInProvisioningState(ctx, WaitForBmhInProvisioningStateInput{
 				Client: clusterProxy.GetClient(),

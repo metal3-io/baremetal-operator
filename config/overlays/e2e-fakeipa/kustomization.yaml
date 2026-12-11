@@ -1,0 +1,20 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# The stock e2e BMO deployment, plus a pre-built deploy ISO for the FakeIPA
+# scalability suite. With a pre-built ISO, Ironic does not pre-generate the
+# agent token for virtual media boots (it can't embed it), so Fake IPA - which
+# never boots the ISO - can obtain the token through the lookup API instead.
+resources:
+- ../e2e
+
+configMapGenerator:
+- name: ironic
+  namespace: baremetal-operator-system
+  behavior: merge
+  literals:
+  # Placeholder served by hack/fakeipa-lab-up.sh's image server.
+  - DEPLOY_ISO_URL=http://192.168.222.1/fakeipa-deploy.iso
+
+generatorOptions:
+  disableNameSuffixHash: true

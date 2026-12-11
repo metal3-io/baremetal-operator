@@ -206,17 +206,18 @@ Secret-only Role and RoleBinding there for BMO's service account. Setting
   **Example Error Log:**
 
     ```yaml
-  "level": "error",
-  "ts": 1754219075.4855175,
-  "logger": "controller-runtime.cache.UnhandledError",
-  "msg": "Failed to watch",
-  "reflector": "pkg/mod/k8s.io/client-go@v0.33.3/tools/cache/reflector.go:285",
-  "type": "*v1alpha1.HostFirmwareComponents",
-  "error": "failed to list *v1alpha1.HostFirmwareComponents:
-    hostfirmwarecomponents.metal3.io is forbidden: User
-    "system:serviceaccount:baremetal-operator-system:"
-    "baremetal-operator-controller-manager" cannot list resource
-    "hostfirmwarecomponents" in API group "metal3.io" in the namespace "inspection"",
+    level: error
+    ts: 1754219075.4855175
+    logger: controller-runtime.cache.UnhandledError
+    msg: Failed to watch
+    reflector: pkg/mod/k8s.io/client-go@v0.33.3/tools/cache/reflector.go:285
+    type: "*v1alpha1.HostFirmwareComponents"
+    error: >-
+      failed to list *v1alpha1.HostFirmwareComponents:
+      hostfirmwarecomponents.metal3.io is forbidden: User
+      system:serviceaccount:baremetal-operator-system:baremetal-operator-controller-manager
+      cannot list resource "hostfirmwarecomponents" in API group "metal3.io"
+      in the namespace "inspection"
     ```
 
 Deleting watched namespaces can be recovered if you reapply `namespace`,

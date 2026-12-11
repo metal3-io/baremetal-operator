@@ -89,6 +89,7 @@ type PreprovisioningImage struct {
 type ManagementAccessData struct {
 	BootMode                   metal3api.BootMode
 	AutomatedCleaningMode      metal3api.AutomatedCleaningMode
+	SkipCleaningDevices        []metal3api.RootDeviceHints
 	State                      metal3api.ProvisioningState
 	OperationalStatus          metal3api.OperationalStatus
 	CurrentImage               *metal3api.Image

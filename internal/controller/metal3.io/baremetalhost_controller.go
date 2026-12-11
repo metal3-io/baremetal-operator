@@ -1006,6 +1006,7 @@ func (r *BareMetalHostReconciler) registerHost(ctx context.Context, prov provisi
 		provisioner.ManagementAccessData{
 			BootMode:                   info.host.Status.Provisioning.BootMode,
 			AutomatedCleaningMode:      info.host.Spec.AutomatedCleaningMode,
+			SkipCleaningDevices:        info.host.Spec.SkipCleaningDevices,
 			State:                      info.host.Status.Provisioning.State,
 			OperationalStatus:          info.host.Status.OperationalStatus,
 			CurrentImage:               getCurrentImage(info.host),

@@ -672,6 +672,70 @@ spec:
                       appended. The hint must match the actual value exactly.
                     type: string
                 type: object
+              skipCleaningDevices:
+                description: |-
+                  Block devices that cleaning must leave untouched. A device matching
+                  any entry of the list is skipped; within one entry all the hints
+                  must match. The devices are skipped by every cleaning step that
+                  erases devices, including the ones that run when software RAID is
+                  configured, and are not considered as the root device.
+                items:
+                  description: |-
+                    RootDeviceHints holds the hints for specifying the storage location
+                    for the root filesystem for the image.
+                  properties:
+                    deviceName:
+                      description: |-
+                        A Linux device name like "/dev/vda", or a by-path link to it like
+                        "/dev/disk/by-path/pci-0000:01:00.0-scsi-0:2:0:0". The hint must match
+                        the actual value exactly.
+                      type: string
+                    hctl:
+                      description: |-
+                        A SCSI bus address like 0:0:0:0. The hint must match the actual
+                        value exactly.
+                      type: string
+                    minSizeGigabytes:
+                      description: The minimum size of the device in Gigabytes.
+                      minimum: 0
+                      type: integer
+                    model:
+                      description: |-
+                        A vendor-specific device identifier. The hint can be a
+                        substring of the actual value.
+                      type: string
+                    rotational:
+                      description: True if the device should use spinning media, false
+                        otherwise.
+                      type: boolean
+                    serialNumber:
+                      description: |-
+                        Device serial number. The hint must match the actual value
+                        exactly.
+                      type: string
+                    vendor:
+                      description: |-
+                        The name of the vendor or manufacturer of the device. The hint
+                        can be a substring of the actual value.
+                      type: string
+                    wwn:
+                      description: |-
+                        Unique storage identifier. The hint must match the actual value
+                        exactly.
+                      type: string
+                    wwnVendorExtension:
+                      description: |-
+                        Unique vendor storage identifier. The hint must match the
+                        actual value exactly.
+                      type: string
+                    wwnWithExtension:
+                      description: |-
+                        Unique storage identifier with the vendor extension
+                        appended. The hint must match the actual value exactly.
+                      type: string
+                  type: object
+                type: array
+                x-kubernetes-list-type: atomic
               taints:
                 description: |-
                   Taints is the full, authoritative list of taints to apply to
@@ -2231,6 +2295,72 @@ spec:
                       appended. The hint must match the actual value exactly.
                     type: string
                 type: object
+              skipCleaningDevices:
+                description: |-
+                  skipCleaningDevices lists the block devices that cleaning must leave
+                  untouched. A device matching any entry of the list is skipped; within
+                  one entry all the hints must match. The devices are skipped by every
+                  cleaning step that erases devices, including the ones that run when
+                  software RAID is configured, and are not considered as the root device.
+                items:
+                  description: |-
+                    RootDeviceHints holds the hints for specifying the storage location
+                    for the root filesystem for the image.
+                  properties:
+                    devicePath:
+                      description: |-
+                        devicePath is a Linux device path like "/dev/vda", or a by-path link to it like
+                        "/dev/disk/by-path/pci-0000:01:00.0-scsi-0:2:0:0". The hint must match
+                        the actual value exactly.
+                      type: string
+                    hctl:
+                      description: |-
+                        hctl is a SCSI bus address like 0:0:0:0. The hint must match the actual
+                        value exactly.
+                      type: string
+                    minSizeGigabytes:
+                      description: minSizeGigabytes is the minimum size of the device
+                        in Gigabytes.
+                      format: int32
+                      minimum: 0
+                      type: integer
+                    modelContains:
+                      description: |-
+                        modelContains is a vendor-specific device identifier. The hint matches when it is a
+                        substring of the actual value.
+                      type: string
+                    rotational:
+                      description: rotational is true if the device should use spinning
+                        media, false otherwise.
+                      type: boolean
+                    serialNumber:
+                      description: |-
+                        serialNumber is the device serial number. The hint must match the actual value
+                        exactly.
+                      type: string
+                    vendorContains:
+                      description: |-
+                        vendorContains is the name of the vendor or manufacturer of the device. The hint
+                        matches when it is a substring of the actual value.
+                      type: string
+                    wwn:
+                      description: |-
+                        wwn is the unique storage identifier. The hint must match the actual value
+                        exactly.
+                      type: string
+                    wwnVendorExtension:
+                      description: |-
+                        wwnVendorExtension is the unique vendor storage identifier. The hint must match the
+                        actual value exactly.
+                      type: string
+                    wwnWithExtension:
+                      description: |-
+                        wwnWithExtension is the unique storage identifier with the vendor extension
+                        appended. The hint must match the actual value exactly.
+                      type: string
+                  type: object
+                type: array
+                x-kubernetes-list-type: atomic
               taints:
                 description: |-
                   taints is the full, authoritative list of taints to apply to

@@ -155,3 +155,47 @@ func TestMakeHintMap(t *testing.T) {
 		})
 	}
 }
+
+func TestMakeSkipList(t *testing.T) {
+	rotational := true
+
+	for _, tc := range []struct {
+		Scenario string
+		Devices  []metal3api.RootDeviceHints
+		Expected any
+	}{
+		{
+			Scenario: "nil",
+			Expected: nil,
+		},
+		{
+			Scenario: "empty",
+			Devices:  []metal3api.RootDeviceHints{},
+			Expected: nil,
+		},
+		{
+			Scenario: "only-empty-hints",
+			Devices:  []metal3api.RootDeviceHints{{}},
+			Expected: nil,
+		},
+		{
+			Scenario: "several-devices",
+			Devices: []metal3api.RootDeviceHints{
+				{Rotational: &rotational},
+				{Model: "userd_model", MinSizeGigabytes: 40},
+				{},
+				{SerialNumber: "userd_serial"},
+			},
+			Expected: []any{
+				map[string]any{"rotational": "true"},
+				map[string]any{"model": "<in> userd_model", "size": ">= 40"},
+				map[string]any{"serial": "s== userd_serial"},
+			},
+		},
+	} {
+		t.Run(tc.Scenario, func(t *testing.T) {
+			actual := MakeSkipList(tc.Devices)
+			assert.Equal(t, tc.Expected, actual, "skip list does not match")
+		})
+	}
+}

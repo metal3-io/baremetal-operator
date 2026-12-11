@@ -75,6 +75,8 @@ func (webhook *BareMetalHost) validateHost(host *metal3api.BareMetalHost) []erro
 		errs = append(errs, err)
 	}
 
+	errs = append(errs, validateSkipCleaningDevices(host.Spec.SkipCleaningDevices)...)
+
 	if host.Spec.Image != nil {
 		if err := validateImage(host.Spec.Image); err != nil {
 			errs = append(errs, err...)
@@ -322,6 +324,24 @@ func validateRootDeviceHints(rdh *metal3api.RootDeviceHints) error {
 		return fmt.Errorf("device name of root device hint must be path in /dev/ or /dev/disk/by-path/, not \"%s\"", rdh.DeviceName)
 	}
 	return nil
+}
+
+// validateSkipCleaningDevices rejects an entry without hints: it would match
+// every device of the host, which is never what the user means.
+func validateSkipCleaningDevices(devices []metal3api.RootDeviceHints) []error {
+	var errs []error
+
+	for i := range devices {
+		if devices[i] == (metal3api.RootDeviceHints{}) {
+			errs = append(errs, fmt.Errorf("skipCleaningDevices[%d] must set at least one hint", i))
+			continue
+		}
+		if err := validateRootDeviceHints(&devices[i]); err != nil {
+			errs = append(errs, fmt.Errorf("skipCleaningDevices[%d]: %w", i, err))
+		}
+	}
+
+	return errs
 }
 
 // When making changes to this function for operationalstatus and errortype,

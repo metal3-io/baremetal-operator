@@ -660,6 +660,15 @@ type BareMetalHostSpec struct {
 	// +kubebuilder:validation:Optional
 	AutomatedCleaningMode AutomatedCleaningMode `json:"automatedCleaningMode,omitempty"`
 
+	// Block devices that cleaning must leave untouched. A device matching
+	// any entry of the list is skipped; within one entry all the hints
+	// must match. The devices are skipped by every cleaning step that
+	// erases devices, including the ones that run when software RAID is
+	// configured, and are not considered as the root device.
+	// +optional
+	// +listType=atomic
+	SkipCleaningDevices []RootDeviceHints `json:"skipCleaningDevices,omitempty"`
+
 	// A custom deploy procedure. This is an advanced feature that allows
 	// using a custom deploy step provided by a site-specific deployment
 	// ramdisk. Most users will want to use "image" instead. Setting this

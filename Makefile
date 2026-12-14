@@ -78,6 +78,7 @@ E2E_BMCS_CONF_FILE ?= $(ROOT_DIR)/test/e2e/config/bmcs-fixture.yaml
 USE_EXISTING_CLUSTER ?= false
 SKIP_RESOURCE_CLEANUP ?= false
 GINKGO_NOCOLOR ?= false
+USE_IPV6 ?= false
 
 GOLANGCI_LINT_BIN := golangci-lint
 GOLANGCI_LINT_VER := v2.10.1
@@ -174,8 +175,13 @@ verify-e2e-prerequisites: ## Check that required tools exist for e2e tests
 	@echo "Ensure the local environment is ready for e2e tests..."
 	VERIFY_ONLY=1 ./hack/e2e/ensure_e2e_prerequisites.sh
 
+.PHONY: template-addresses
+template-addresses: ## Put IP addresses into templates
+	@echo "Insert IP addresses into configuration..."
+	./hack/e2e/ip_addressing.sh --inject
+
 .PHONY: test-e2e
-test-e2e: $(GINKGO) ## Run the end-to-end tests
+test-e2e: $(GINKGO) template-addresses ## Run the end-to-end tests
 	ginkgo_timeout="$(GINKGO_TIMEOUT)"; \
 	if [ -n "$${E2E_JOB_DEADLINE:-}" ]; then \
 		remaining_seconds=$$((E2E_JOB_DEADLINE - $$(date +%s) - 300)); \

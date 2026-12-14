@@ -18,7 +18,7 @@ spec:
       image: quay.io/metal3-io/ironic-ipa-downloader:main
       env:
       - name: IPA_BASEURI
-        value: "https://192.168.222.1"
+        value: "https://${HOST_ADDRESS}"
       - name: CURL_CA_BUNDLE
         value: /certs/ca/trusted/ca.crt
       volumeMounts:

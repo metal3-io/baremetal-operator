@@ -232,13 +232,15 @@ func (r *HostFirmwareComponentsReconciler) updateHostFirmware(ctx context.Contex
 // SetupWithManager sets up the controller with the Manager.
 func (r *HostFirmwareComponentsReconciler) SetupWithManager(mgr ctrl.Manager, maxConcurrentReconcile int) error {
 	return ctrl.NewControllerManagedBy(mgr).
-		For(&metal3api.HostFirmwareComponents{}).
+		For(&metal3api.HostFirmwareComponents{}, builder.WithPredicates(predicate.Funcs{
+			UpdateFunc: r.updateEventHandler,
+		})).
 		WithOptions(controller.Options{MaxConcurrentReconciles: maxConcurrentReconcile}).
-		WithEventFilter(
-			predicate.Funcs{
-				UpdateFunc: r.updateEventHandler,
-			}).
-		Watches(&metal3api.BareMetalHost{}, &handler.EnqueueRequestForObject{}, builder.Predicates{}).
+		Watches(&metal3api.BareMetalHost{}, &handler.EnqueueRequestForObject{}, builder.WithPredicates(predicate.Funcs{
+			UpdateFunc: func(e event.UpdateEvent) bool {
+				return r.updateEventHandler(e) || hostActivityChanged(e)
+			},
+		})).
 		Complete(r)
 }
 

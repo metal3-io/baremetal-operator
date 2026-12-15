@@ -9,6 +9,8 @@ images:
   loadBehavior: tryLoad
 - name: quay.io/metal3-io/baremetal-operator:release-0.14
   loadBehavior: tryLoad
+- name: quay.io/metal3-io/baremetal-operator:release-0.15
+  loadBehavior: tryLoad
 - name: quay.io/jetstack/cert-manager-cainjector:v1.19.2
   loadBehavior: tryLoad
 - name: quay.io/jetstack/cert-manager-webhook:v1.19.2
@@ -82,4 +84,8 @@ bmoUpgradeSpecs:
 - deployIronic: false
   deployBMO: true
   initBMOKustomization: "../../config/overlays/fixture-release-0.14"
+  upgradeBMOKustomization: "../../config/overlays/fixture"
+- deployIronic: false
+  deployBMO: true
+  initBMOKustomization: "../../config/overlays/fixture-release-0.15"
   upgradeBMOKustomization: "../../config/overlays/fixture"

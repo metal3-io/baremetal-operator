@@ -112,6 +112,9 @@ func GetParsedURL(address string) (parsedURL *url.URL, err error) {
 		}
 	} else {
 		// Successfully parsed the URL
+
+		// Check if the opaque part is a port number: ParseUint with base 10
+		// and 16 bits only accepts decimal numbers from 0 to 65535.
 		if _, portErr := strconv.ParseUint(parsedURL.Opaque, 10, 16); portErr == nil {
 			// A host name followed by a port, like "bmc.example.com:623",
 			// is parsed as the scheme "bmc.example.com" with the port as

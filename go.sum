@@ -124,8 +124,8 @@ github.com/kylelemons/godebug v1.1.0 h1:RPNrshWIDI6G2gRW9EHilWtl7Z6Sb1BR0xunSBf0
 github.com/kylelemons/godebug v1.1.0/go.mod h1:9/0rRGxNHcop5bhtWyNeEfOS8JIWk580+fNqagV/RAw=
 github.com/maruel/natural v1.1.1 h1:Hja7XhhmvEFhcByqDoHz9QZbkWey+COd9xWfCfn1ioo=
 github.com/maruel/natural v1.1.1/go.mod h1:v+Rfd79xlw1AgVBjbO0BEQmptqb5HvL/k9GRHB7ZKEg=
-github.com/metal3-io/ironic-standalone-operator/api v0.12.0 h1:A6d5jCHc44pnFca8ZQ0QTvHawV3qZ6G93DwIl/JpAjg=
-github.com/metal3-io/ironic-standalone-operator/api v0.12.0/go.mod h1:ZF9OSG7ym6Ho5pu7DsRNllfX7Oc79PneUtQCYOcOgkI=
+github.com/metal3-io/ironic-standalone-operator/api v0.13.0 h1:2WlTGc+mCDm+shwep2kpjYKZJA1k98aMtTLRzzjXcGk=
+github.com/metal3-io/ironic-standalone-operator/api v0.13.0/go.mod h1:ElgIDkaBj7BR5mLEfozgUNXnVt3F6NxzyObTRR4p+b0=
 github.com/mfridman/tparse v0.18.0 h1:wh6dzOKaIwkUGyKgOntDW4liXSo37qg5AXbIhkMV3vE=
 github.com/mfridman/tparse v0.18.0/go.mod h1:gEvqZTuCgEhPbYk/2lS3Kcxg1GmTxxU7kTC8DvP0i/A=
 github.com/modern-go/concurrent v0.0.0-20180228061459-e0a39a4cb421/go.mod h1:6dJC0mAP4ikYIbvyc7fijjWJddQyLn8Ig3JB5CqoB9Q=

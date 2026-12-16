@@ -1,0 +1,56 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "baseBranchPatterns": [
+    "main",
+    "release-0.13",
+    "release-0.14",
+    "release-0.15"
+  ],
+  "enabledManagers": [
+    "custom.regex"
+  ],
+  "labels": [
+    "ok-to-test"
+  ],
+  "commitMessagePrefix": ":seedling: ",
+  "semanticCommits": "disabled",
+  "packageRules": [
+    {
+      "matchDepNames": [
+        "golang"
+      ],
+      "description": "Go toolchain: offer patch bumps separately from minor bumps",
+      "separateMinorPatch": true
+    },
+    {
+      "matchDepNames": [
+        "golang"
+      ],
+      "description": "Go toolchain: patch bumps only, minor and major bumps are done by hand",
+      "matchUpdateTypes": [
+        "major",
+        "minor",
+        "digest"
+      ],
+      "enabled": false
+    }
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Bump Go toolchain version in Makefile, Dockerfiles and ensure_go.sh",
+      "managerFilePatterns": [
+        "/^Makefile$/",
+        "/(^|/)Dockerfile[^/]*$/",
+        "/^hack/e2e/ensure_go\\.sh$/"
+      ],
+      "matchStrings": [
+        "GO_VERSION \\?= (?<currentValue>\\d+\\.\\d+\\.\\d+)",
+        "MINIMUM_GO_VERSION=go(?<currentValue>\\d+\\.\\d+\\.\\d+)",
+        "docker\\.io/golang:(?<currentValue>\\d+\\.\\d+\\.\\d+)@(?<currentDigest>sha256:[a-f0-9]+)"
+      ],
+      "depNameTemplate": "golang",
+      "datasourceTemplate": "docker"
+    }
+  ]
+}

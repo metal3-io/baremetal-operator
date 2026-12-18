@@ -230,6 +230,10 @@ Example configuration:
 				if err != nil {
 					return err
 				}
+				err = containers.WaitForBMCEmulatorReadiness(ctx, cfg.Spec.BMCEmulator)
+				if err != nil {
+					return err
+				}
 			} else {
 				log.Printf("No BMC emulator configuration found in the config file.")
 			}

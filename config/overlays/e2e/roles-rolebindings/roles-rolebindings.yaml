@@ -74,6 +74,7 @@ rules:
   - hostfirmwaresettings/status
   - preprovisioningimages/status
   - hostclaims/status
+  - hostdeploypolicies/status
   verbs:
   - get
   - patch

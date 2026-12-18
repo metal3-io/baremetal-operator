@@ -433,6 +433,14 @@ func (p *ironicProvisioner) configureNode(ctx context.Context, data provisioner.
 	}
 	updater.SetPropertiesOpts(opts, ironicNode)
 
+	if p.needsLiveISOAdoptionInfo(data, ironicNode) {
+		// The node uses the ramdisk deploy interface, so Ironic cannot
+		// validate it for adoption without boot_iso. This happens when the
+		// node was re-created, e.g. after Ironic lost its database.
+		p.log.Info("restoring live ISO instance info for adoption", "boot_iso", data.CurrentImage.URL)
+		p.setLiveIsoUpdateOptsForNode(ironicNode, data.CurrentImage, updater)
+	}
+
 	_, success, result, err := p.tryUpdateNode(ctx, ironicNode, updater)
 	if !success {
 		return result, err
@@ -703,6 +711,30 @@ func (p *ironicProvisioner) setLiveIsoUpdateOptsForNode(ironicNode *nodes.Node, 
 		}
 	}
 	updater.SetDriverInfoOpts(driverOptValues, ironicNode)
+}
+
+// needsLiveISOAdoptionInfo reports whether the node is about to be adopted
+// (or has failed adoption) for a host with a live ISO already on it.
+// Adoption validates the boot interface, which for the ramdisk deploy
+// interface requires boot_iso in instance_info. Only the provisioning path
+// sets it, so a node that is re-registered needs it restored first. Active
+// nodes are left alone.
+func (p *ironicProvisioner) needsLiveISOAdoptionInfo(data provisioner.ManagementAccessData, ironicNode *nodes.Node) bool {
+	if data.HasCustomDeploy || !data.CurrentImage.IsLiveISO() {
+		return false
+	}
+
+	provisionState := nodes.ProvisionState(ironicNode.ProvisionState)
+	switch data.State {
+	case metal3api.StateProvisioned, metal3api.StateExternallyProvisioned:
+		return provisionState == nodes.Manageable || provisionState == nodes.AdoptFail
+	case metal3api.StateDeprovisioning:
+		// Adopt() skips manageable nodes while deprovisioning, but retries
+		// a failed adoption before deprovisioning can start.
+		return provisionState == nodes.AdoptFail
+	default:
+		return false
+	}
 }
 
 func (p *ironicProvisioner) setDirectDeployUpdateOptsForNode(ironicNode *nodes.Node, imageData *metal3api.Image, imagePullSecret string, updater *clients.NodeUpdater) {

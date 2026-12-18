@@ -136,6 +136,13 @@ CR](https://doc.crds.dev/github.com/metal3-io/baremetal-operator/metal3.io/BareM
 or check the source code at `apis/metal3.io/v1alpha1/baremetalswitch_types.go`
 for a detailed API description.
 
+By default the switch driver does not save the configuration of the switch,
+so port changes made during provisioning are lost when the switch reboots.
+Set `persist: true` to make the driver save the running configuration after
+each successful change. Saving persists every unsaved change on the switch,
+including changes made by other means, so only enable it on switches whose
+configuration is not edited outside of Ironic without being saved.
+
 The BareMetalSwitch controller is enabled when the `IronicNetworking`
 feature gate is enabled. Creating a BareMetalSwitch requires this gate. See
 [Configuration](configuration.md).

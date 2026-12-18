@@ -617,6 +617,17 @@ func autoConvert_v1alpha1_BareMetalHostSpec_To_v1beta1_BareMetalHostSpec(in *Bar
 	out.Description = in.Description
 	out.ExternallyProvisioned = in.ExternallyProvisioned
 	out.AutomatedCleaningMode = v1beta1.AutomatedCleaningMode(in.AutomatedCleaningMode)
+	if in.SkipCleaningDevices != nil {
+		in, out := &in.SkipCleaningDevices, &out.SkipCleaningDevices
+		*out = make([]v1beta1.RootDeviceHints, len(*in))
+		for i := range *in {
+			if err := Convert_v1alpha1_RootDeviceHints_To_v1beta1_RootDeviceHints(&(*in)[i], &(*out)[i], s); err != nil {
+				return err
+			}
+		}
+	} else {
+		out.SkipCleaningDevices = nil
+	}
 	out.CustomDeploy = (*v1beta1.CustomDeploy)(unsafe.Pointer(in.CustomDeploy))
 	out.Architecture = in.Architecture
 	out.DisablePowerOff = in.DisablePowerOff
@@ -676,6 +687,17 @@ func autoConvert_v1beta1_BareMetalHostSpec_To_v1alpha1_BareMetalHostSpec(in *v1b
 	out.Description = in.Description
 	out.ExternallyProvisioned = in.ExternallyProvisioned
 	out.AutomatedCleaningMode = AutomatedCleaningMode(in.AutomatedCleaningMode)
+	if in.SkipCleaningDevices != nil {
+		in, out := &in.SkipCleaningDevices, &out.SkipCleaningDevices
+		*out = make([]RootDeviceHints, len(*in))
+		for i := range *in {
+			if err := Convert_v1beta1_RootDeviceHints_To_v1alpha1_RootDeviceHints(&(*in)[i], &(*out)[i], s); err != nil {
+				return err
+			}
+		}
+	} else {
+		out.SkipCleaningDevices = nil
+	}
 	out.CustomDeploy = (*CustomDeploy)(unsafe.Pointer(in.CustomDeploy))
 	out.Architecture = in.Architecture
 	out.DisablePowerOff = in.DisablePowerOff

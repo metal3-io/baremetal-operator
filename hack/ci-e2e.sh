@@ -329,6 +329,7 @@ BMO_OVERLAYS=(
   "${REPO_ROOT}/config/overlays/e2e-release-0.12"
   "${REPO_ROOT}/config/overlays/e2e-release-0.13"
   "${REPO_ROOT}/config/overlays/e2e-release-0.14"
+  "${REPO_ROOT}/config/overlays/e2e-release-0.15"
 )
 
 IRONIC_USERNAME="$(uuidgen)"

@@ -7,6 +7,7 @@ import (
 	"context"
 	"path"
 
+	"github.com/gophercloud/gophercloud/v2/openstack/baremetal/v1/nodes"
 	metal3api "github.com/metal3-io/baremetal-operator/apis/metal3.io/v1alpha1"
 	metal3bmc "github.com/metal3-io/baremetal-operator/pkg/hardwareutils/bmc"
 	. "github.com/onsi/ginkgo/v2"
@@ -112,6 +113,52 @@ var _ = Describe("Live-ISO", Label("required", "live-iso", "ironic"), func() {
 		} else {
 			Logf("WARNING: Skipping SSH check since SSH_CHECK_PROVISIONED != true")
 		}
+
+		// Detaching deletes the node from Ironic. Re-attaching registers it
+		// again and adopts it, which needs the live-ISO instance info
+		// restored (https://github.com/metal3-io/baremetal-operator/issues/3903).
+		By("Adding the detached annotation")
+		AnnotateBmh(ctx, clusterProxy.GetClient(), bmh, metal3api.DetachedAnnotation, ptr.To("true"))
+
+		By("Waiting for the BMH to be detached")
+		WaitForBmhInOperationalStatus(ctx, WaitForBmhInOperationalStatusInput{
+			Client: clusterProxy.GetClient(),
+			Bmh:    bmh,
+			State:  metal3api.OperationalStatusDetached,
+			UndesiredStates: []metal3api.OperationalStatus{
+				metal3api.OperationalStatusError,
+			},
+		}, e2eConfig.GetIntervals(specName, "wait-detached")...)
+
+		By("Retrieving the latest BMH object")
+		Expect(clusterProxy.GetClient().Get(ctx, client.ObjectKeyFromObject(&bmh), &bmh)).To(Succeed())
+
+		By("Removing the detached annotation")
+		AnnotateBmh(ctx, clusterProxy.GetClient(), bmh, metal3api.DetachedAnnotation, nil)
+
+		// The operational status turns OK as soon as the annotation is gone,
+		// before the node is registered again, so wait for Ironic to finish
+		// adopting the node instead.
+		if e2eConfig.GetBoolVariable("DEPLOY_IRONIC") {
+			By("Waiting for Ironic to adopt the re-registered node")
+			WaitForIronicNodeProvisionState(ctx, WaitForIronicNodeProvisionStateInput{
+				Client:   CreateIronicClient(e2eConfig),
+				NodeName: IronicNodeName(bmh.Namespace, bmh.Name),
+				States:   []nodes.ProvisionState{nodes.Active},
+			}, e2eConfig.GetIntervals(specName, "wait-provisioned")...)
+		}
+
+		By("Checking that the BMH is still provisioned and OK")
+		WaitForBmhInOperationalStatus(ctx, WaitForBmhInOperationalStatusInput{
+			Client: clusterProxy.GetClient(),
+			Bmh:    bmh,
+			State:  metal3api.OperationalStatusOK,
+			UndesiredStates: []metal3api.OperationalStatus{
+				metal3api.OperationalStatusError,
+			},
+		}, e2eConfig.GetIntervals(specName, "wait-provisioned")...)
+		Expect(clusterProxy.GetClient().Get(ctx, client.ObjectKeyFromObject(&bmh), &bmh)).To(Succeed())
+		Expect(bmh.Status.Provisioning.State).To(Equal(metal3api.StateProvisioned))
 
 		By("Triggering the deprovisioning of the BMH")
 		helper, err := patch.NewHelper(&bmh, clusterProxy.GetClient())

@@ -2451,11 +2451,16 @@ func (r *BareMetalHostReconciler) acquireHostUpdatePolicy(ctx context.Context, i
 	return hup, nil
 }
 
+// HostFirmwareSettings and HostFirmwareComponents use the same names for
+// their condition types, so hostObjectHasChanges handles both.
+const (
+	changeDetectedCondition = string(metal3api.HostFirmwareComponentsChangeDetected)
+	validCondition          = string(metal3api.HostFirmwareComponentsValid)
+)
+
 // Check if an HFS/HFC has changes and is valid.
-//
-//nolint:unparam
-func hostObjectHasChanges(conditions []metav1.Condition, changedCondition, validCondition string, expectedGeneration int64) (changed bool, valid bool, err error) {
-	changedCond := meta.FindStatusCondition(conditions, changedCondition)
+func hostObjectHasChanges(conditions []metav1.Condition, expectedGeneration int64) (changed bool, valid bool, err error) {
+	changedCond := meta.FindStatusCondition(conditions, changeDetectedCondition)
 	if changedCond == nil {
 		return false, false, nil
 	}
@@ -2463,7 +2468,7 @@ func hostObjectHasChanges(conditions []metav1.Condition, changedCondition, valid
 	// Check if the condition matches the current Generation to know if the data is not out of date.
 	if changedCond.ObservedGeneration != expectedGeneration {
 		// Retry, otherwise we may miss updates
-		return false, false, fmt.Errorf("%s generation %d != observed generation %d", changedCondition, expectedGeneration, changedCond.ObservedGeneration)
+		return false, false, fmt.Errorf("%s generation %d != observed generation %d", changeDetectedCondition, expectedGeneration, changedCond.ObservedGeneration)
 	}
 
 	// Don't process changes if the spec is invalid.
@@ -2502,7 +2507,7 @@ func (r *BareMetalHostReconciler) getHostFirmwareSettings(ctx context.Context, i
 		return false, nil, nil
 	}
 
-	changed, valid, err := hostObjectHasChanges(hfs.Status.Conditions, string(metal3api.FirmwareSettingsChangeDetected), string(metal3api.FirmwareSettingsValid), hfs.GetGeneration())
+	changed, valid, err := hostObjectHasChanges(hfs.Status.Conditions, hfs.GetGeneration())
 	if err != nil {
 		return false, nil, fmt.Errorf("hostFirmwareSettings not ready yet: %w", err)
 	}
@@ -2544,7 +2549,7 @@ func (r *BareMetalHostReconciler) getHostFirmwareComponents(ctx context.Context,
 		return false, nil, nil
 	}
 
-	changed, valid, err := hostObjectHasChanges(hfc.Status.Conditions, string(metal3api.HostFirmwareComponentsChangeDetected), string(metal3api.HostFirmwareComponentsValid), hfc.GetGeneration())
+	changed, valid, err := hostObjectHasChanges(hfc.Status.Conditions, hfc.GetGeneration())
 	if err != nil {
 		return false, nil, fmt.Errorf("hostFirmwareComponents not ready yet: %w", err)
 	}

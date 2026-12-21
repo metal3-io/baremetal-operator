@@ -1443,8 +1443,7 @@ func TestSaveHostFirmwareComponentsClearsChangeDetected(t *testing.T) {
 	}
 
 	// Before saving, the BMH controller sees a pending change.
-	changed, valid, err := hostObjectHasChanges(hfc.Status.Conditions,
-		string(metal3api.HostFirmwareComponentsChangeDetected), string(metal3api.HostFirmwareComponentsValid), hfc.Generation)
+	changed, valid, err := hostObjectHasChanges(hfc.Status.Conditions, hfc.Generation)
 	require.NoError(t, err)
 	assert.True(t, changed)
 	assert.True(t, valid)
@@ -1461,8 +1460,7 @@ func TestSaveHostFirmwareComponentsClearsChangeDetected(t *testing.T) {
 	assert.True(t, meta.IsStatusConditionTrue(hfc.Status.Conditions, string(metal3api.HostFirmwareComponentsValid)))
 
 	// After saving, there is no pending change any more.
-	changed, valid, err = hostObjectHasChanges(hfc.Status.Conditions,
-		string(metal3api.HostFirmwareComponentsChangeDetected), string(metal3api.HostFirmwareComponentsValid), hfc.Generation)
+	changed, valid, err = hostObjectHasChanges(hfc.Status.Conditions, hfc.Generation)
 	require.NoError(t, err)
 	assert.False(t, changed)
 	assert.True(t, valid)
@@ -1471,6 +1469,14 @@ func TestSaveHostFirmwareComponentsClearsChangeDetected(t *testing.T) {
 	dirty, err = r.saveHostFirmwareComponents(t.Context(), prov, info, hfc)
 	require.NoError(t, err)
 	assert.False(t, dirty)
+}
+
+// TestFirmwareConditionNames guards the assumption of hostObjectHasChanges
+// that HostFirmwareSettings and HostFirmwareComponents share the names of
+// their condition types.
+func TestFirmwareConditionNames(t *testing.T) {
+	assert.Equal(t, changeDetectedCondition, string(metal3api.FirmwareSettingsChangeDetected))
+	assert.Equal(t, validCondition, string(metal3api.FirmwareSettingsValid))
 }
 
 // TestServicingMixedPolicies ensures that servicing only applies changes

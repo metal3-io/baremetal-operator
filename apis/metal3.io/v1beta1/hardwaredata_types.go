@@ -1,6 +1,5 @@
 /*
 
-
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
 You may obtain a copy of the License at
@@ -60,9 +59,11 @@ const (
 type CPU struct {
 	// arch is the CPU architecture, e.g. "x86_64".
 	// +optional
+	// +kubebuilder:validation:MaxLength=64
 	Arch string `json:"arch,omitempty"`
 	// model is the CPU model name.
 	// +optional
+	// +kubebuilder:validation:MaxLength=256
 	Model string `json:"model,omitempty"`
 	// clockMegahertz is the CPU clock speed in megahertz.
 	// +optional
@@ -70,6 +71,8 @@ type CPU struct {
 	// flags is the list of CPU flags.
 	// +optional
 	// +listType=atomic
+	// +kubebuilder:validation:MaxItems=1024
+	// +kubebuilder:validation:items:MaxLength=256
 	Flags []string `json:"flags,omitempty"`
 	// threadCount is the number of CPU threads.
 	// +optional
@@ -82,6 +85,7 @@ type Storage struct {
 	// "/dev/disk/by-path/pci-0000:01:00.0-scsi-0:2:0:0". This will be a name
 	// that is stable across reboots if one is available.
 	// +optional
+	// +kubebuilder:validation:MaxLength=1024
 	Name string `json:"name,omitempty"`
 
 	// alternateNames is a list of alternate Linux device names of the disk, e.g. "/dev/sda".
@@ -89,6 +93,8 @@ type Storage struct {
 	// across reboots.
 	// +optional
 	// +listType=atomic
+	// +kubebuilder:validation:MaxItems=256
+	// +kubebuilder:validation:items:MaxLength=1024
 	AlternateNames []string `json:"alternateNames,omitempty"`
 
 	// rotational indicates whether this disk represents rotational storage.
@@ -109,30 +115,37 @@ type Storage struct {
 
 	// vendor is the name of the vendor of the device
 	// +optional
+	// +kubebuilder:validation:MaxLength=256
 	Vendor string `json:"vendor,omitempty"`
 
 	// model is the hardware model of the device.
 	// +optional
+	// +kubebuilder:validation:MaxLength=256
 	Model string `json:"model,omitempty"`
 
 	// serialNumber is the serial number of the device
 	// +optional
+	// +kubebuilder:validation:MaxLength=256
 	SerialNumber string `json:"serialNumber,omitempty"`
 
 	// wwn is the WWN of the device
 	// +optional
+	// +kubebuilder:validation:MaxLength=256
 	WWN string `json:"wwn,omitempty"`
 
 	// wwnVendorExtension is the WWN Vendor extension of the device
 	// +optional
+	// +kubebuilder:validation:MaxLength=256
 	WWNVendorExtension string `json:"wwnVendorExtension,omitempty"`
 
 	// wwnWithExtension is the WWN with the extension
 	// +optional
+	// +kubebuilder:validation:MaxLength=256
 	WWNWithExtension string `json:"wwnWithExtension,omitempty"`
 
 	// hctl is the SCSI location of the device
 	// +optional
+	// +kubebuilder:validation:MaxLength=256
 	HCTL string `json:"hctl,omitempty"`
 }
 
@@ -150,6 +163,7 @@ type VLAN struct {
 
 	// name is the VLAN name.
 	// +optional
+	// +kubebuilder:validation:MaxLength=256
 	Name string `json:"name,omitempty"`
 }
 
@@ -157,14 +171,17 @@ type VLAN struct {
 type LLDP struct {
 	// switchID is the switch chassis ID from LLDP
 	// +optional
+	// +kubebuilder:validation:MaxLength=256
 	SwitchID string `json:"switchID,omitempty"`
 
 	// portID is the switch port ID from LLDP
 	// +optional
+	// +kubebuilder:validation:MaxLength=256
 	PortID string `json:"portID,omitempty"`
 
 	// switchSystemName is the switch system name from LLDP
 	// +optional
+	// +kubebuilder:validation:MaxLength=256
 	SwitchSystemName string `json:"switchSystemName,omitempty"`
 }
 
@@ -172,25 +189,30 @@ type LLDP struct {
 type NIC struct {
 	// name is the name of the network interface, e.g. "en0"
 	// +optional
+	// +kubebuilder:validation:MaxLength=256
 	Name string `json:"name,omitempty"`
 
 	// vendor is the PCI vendor ID of the NIC, e.g. "0x8086"
 	// +optional
+	// +kubebuilder:validation:MaxLength=256
 	Vendor string `json:"vendor,omitempty"`
 
 	// deviceID is the PCI device ID of the NIC, e.g. "0x1572"
 	// +optional
+	// +kubebuilder:validation:MaxLength=256
 	DeviceID string `json:"deviceID,omitempty"`
 
 	// mac is the device MAC address.
 	// +optional
 	// +kubebuilder:validation:Pattern=`[0-9a-fA-F]{2}(:[0-9a-fA-F]{2}){5}`
+	// +kubebuilder:validation:MaxLength=17
 	MAC string `json:"mac,omitempty"`
 
 	// ip is the IP address of the interface. This will be an IPv4 or IPv6 address
 	// if one is present.  If both IPv4 and IPv6 addresses are present in a
 	// dual-stack environment, two nics will be output, one with each IP.
 	// +optional
+	// +kubebuilder:validation:MaxLength=45
 	IP string `json:"ip,omitempty"`
 
 	// speedGbps is the speed of the device in Gigabits per second
@@ -200,6 +222,7 @@ type NIC struct {
 	// vlans is the list of available VLANs.
 	// +optional
 	// +listType=atomic
+	// +kubebuilder:validation:MaxItems=4094
 	VLANs []VLAN `json:"vlans,omitempty"`
 
 	// vlanId is the untagged VLAN ID
@@ -217,11 +240,13 @@ type NIC struct {
 
 	// pciAddress is the NIC PCI address
 	// +optional
+	// +kubebuilder:validation:MaxLength=32
 	PCIAddress string `json:"pciAddress,omitempty"`
 
 	// infinibandClientID is the InfiniBand client ID of the interface, as discovered by Ironic.
 	// Only set for InfiniBand interfaces.
 	// +optional
+	// +kubebuilder:validation:MaxLength=256
 	InfinibandClientID string `json:"infinibandClientID,omitempty"`
 }
 
@@ -236,14 +261,17 @@ type Firmware struct {
 type BIOS struct {
 	// date is the release/build date for this BIOS
 	// +optional
+	// +kubebuilder:validation:MaxLength=64
 	Date string `json:"date,omitempty"`
 
 	// vendor is the vendor name for this BIOS
 	// +optional
+	// +kubebuilder:validation:MaxLength=256
 	Vendor string `json:"vendor,omitempty"`
 
 	// version is the version of the BIOS
 	// +optional
+	// +kubebuilder:validation:MaxLength=256
 	Version string `json:"version,omitempty"`
 }
 
@@ -251,12 +279,15 @@ type BIOS struct {
 type HardwareSystemVendor struct {
 	// manufacturer is the system manufacturer.
 	// +optional
+	// +kubebuilder:validation:MaxLength=256
 	Manufacturer string `json:"manufacturer,omitempty"`
 	// productName is the system product name.
 	// +optional
+	// +kubebuilder:validation:MaxLength=256
 	ProductName string `json:"productName,omitempty"`
 	// serialNumber is the system serial number.
 	// +optional
+	// +kubebuilder:validation:MaxLength=256
 	SerialNumber string `json:"serialNumber,omitempty"`
 }
 
@@ -265,22 +296,27 @@ type HardwareSystemVendor struct {
 type Accelerator struct {
 	// vendorID is the PCI vendor ID of the device, e.g. "abcd".
 	// +optional
+	// +kubebuilder:validation:MaxLength=64
 	VendorID string `json:"vendorID,omitempty"`
 
 	// deviceID is the PCI device ID of the device, e.g. "1234".
 	// +optional
+	// +kubebuilder:validation:MaxLength=64
 	DeviceID string `json:"deviceID,omitempty"`
 
 	// type is the type of the accelerator device, e.g. "GPU".
 	// +optional
+	// +kubebuilder:validation:MaxLength=64
 	Type string `json:"type,omitempty"`
 
 	// deviceInfo is a human readable description of the device.
 	// +optional
+	// +kubebuilder:validation:MaxLength=512
 	DeviceInfo string `json:"deviceInfo,omitempty"`
 
 	// pciAddress is the PCI address of the device, e.g. "0000:3b:00.0".
 	// +optional
+	// +kubebuilder:validation:MaxLength=32
 	PCIAddress string `json:"pciAddress,omitempty"`
 }
 
@@ -290,6 +326,7 @@ type HardwareDetails struct {
 	// accelerators is the list of accelerators discovered on the host.
 	// +optional
 	// +listType=atomic
+	// +kubebuilder:validation:MaxItems=256
 	Accelerators []Accelerator `json:"accelerators,omitempty"`
 	// systemVendor holds system vendor information.
 	// +optional
@@ -303,16 +340,19 @@ type HardwareDetails struct {
 	// nics is the list of network interfaces for the host.
 	// +optional
 	// +listType=atomic
+	// +kubebuilder:validation:MaxItems=256
 	NIC []NIC `json:"nics,omitempty"`
 	// storage is the list of storage (disk, SSD, etc.) available to the host.
 	// +optional
 	// +listType=atomic
+	// +kubebuilder:validation:MaxItems=256
 	Storage []Storage `json:"storage,omitempty"`
 	// cpu holds details of the CPU(s) in the system.
 	// +optional
 	CPU CPU `json:"cpu,omitempty"`
 	// hostname is the name of the host at the inspection time.
 	// +optional
+	// +kubebuilder:validation:MaxLength=253
 	Hostname string `json:"hostname,omitempty"`
 }
 

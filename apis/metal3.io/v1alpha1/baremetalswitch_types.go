@@ -64,6 +64,14 @@ type BareMetalSwitchSpec struct {
 	// but is insecure as it allows man-in-the-middle attacks.
 	// +optional
 	DisableCertificateVerification bool `json:"disableCertificateVerification,omitempty"`
+
+	// Persist makes the switch driver save the running configuration of the
+	// switch after each successful change, so that port changes survive a
+	// reboot of the switch. Saving persists every unsaved change on the
+	// switch, not only those made by Ironic. When not set, the configuration
+	// is not saved.
+	// +optional
+	Persist bool `json:"persist,omitempty"`
 }
 
 // SwitchConditionType defines the condition types for BareMetalSwitch.

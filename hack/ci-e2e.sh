@@ -326,7 +326,6 @@ export ISO_IMAGE_URL="https://${IP_ADDRESS}/sysrescue-out.iso"
 # Generate credentials
 BMO_OVERLAYS=(
   "${REPO_ROOT}/config/overlays/e2e"
-  "${REPO_ROOT}/config/overlays/e2e-release-0.12"
   "${REPO_ROOT}/config/overlays/e2e-release-0.13"
   "${REPO_ROOT}/config/overlays/e2e-release-0.14"
   "${REPO_ROOT}/config/overlays/e2e-release-0.15"

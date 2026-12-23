@@ -3,8 +3,6 @@ images:
 - name: quay.io/metal3-io/baremetal-operator:e2e
   loadBehavior: tryLoad
 # Save some time and network by using cached images if available
-- name: quay.io/metal3-io/baremetal-operator:release-0.12
-  loadBehavior: tryLoad
 - name: quay.io/metal3-io/baremetal-operator:release-0.13
   loadBehavior: tryLoad
 - name: quay.io/metal3-io/baremetal-operator:release-0.14
@@ -73,10 +71,6 @@ intervals:
   default/wait-dataimage-attached: [ "1m", "1s" ]
 
 bmoUpgradeSpecs:
-- deployIronic: false
-  deployBMO: true
-  initBMOKustomization: "../../config/overlays/fixture-release-0.12"
-  upgradeBMOKustomization: "../../config/overlays/fixture"
 - deployIronic: false
   deployBMO: true
   initBMOKustomization: "../../config/overlays/fixture-release-0.13"

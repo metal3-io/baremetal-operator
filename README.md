@@ -85,15 +85,6 @@ For more details on the e2e tests, see [test/e2e/README.md](test/e2e/README.md).
   integration tests with CAPM3 release-1.13 branch and BMO **release-0.13**
   branch on Ubuntu
 
-**Release-0.12 branch:**
-
-- **/test metal3-centos-e2e-integration-test-release-1-12** runs CAPM3 e2e
-  integration tests with CAPM3 release-1.12 branch and BMO **release-0.12**
-  branch on CentOS
-- **/test metal3-ubuntu-e2e-integration-test-release-1-12** runs ansible
-  integration tests with CAPM3 release-1.12 branch and BMO **release-0.12**
-  branch on Ubuntu
-
 ### Important Notes
 
 Whenever there is a change in `config/` directory, please remember to run the

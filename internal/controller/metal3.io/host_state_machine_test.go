@@ -439,6 +439,7 @@ func TestRegisterHostSelectsNetworkConfig(t *testing.T) {
 	tests := []struct {
 		name              string
 		state             metal3api.ProvisioningState
+		external          bool
 		initial           bool
 		emptySnapshot     bool
 		removeInterfaces  bool
@@ -453,6 +454,19 @@ func TestRegisterHostSelectsNetworkConfig(t *testing.T) {
 		{name: "initial registration still busy", state: metal3api.StateRegistering, initial: true, emptySnapshot: true, busy: true, wantVLAN: 200},
 		{name: "registration retry before snapshot is populated", state: metal3api.StateRegistering, emptySnapshot: true, wantVLAN: 200, wantSnapshotVLAN: 200},
 		{name: "initial registration without interfaces", state: metal3api.StateRegistering, initial: true, emptySnapshot: true, removeInterfaces: true, wantNil: true},
+		{name: "externally provisioned registers with interfaces", state: metal3api.StateRegistering, external: true, initial: true, emptySnapshot: true, wantVLAN: 200, wantSnapshotVLAN: 200},
+		{name: "external registration clears only previously applied config", state: metal3api.StateRegistering, external: true, removeInterfaces: true},
+		{name: "external registration retry without interfaces", state: metal3api.StateRegistering, external: true, removeInterfaces: true, emptySnapshot: true, wantNil: true},
+		{name: "entering externally provisioned defers changes", state: metal3api.StateAvailable, external: true, wantNil: true, wantSnapshotVLAN: 100},
+		{name: "entering externally provisioned defers removal", state: metal3api.StateAvailable, external: true, removeInterfaces: true, wantNil: true, wantSnapshotVLAN: 100},
+		{name: "leaving externally provisioned defers changes", state: metal3api.StateExternallyProvisioned, wantNil: true, wantSnapshotVLAN: 100},
+		{name: "externally provisioned without managed interfaces", state: metal3api.StateExternallyProvisioned, external: true, removeInterfaces: true, emptySnapshot: true, wantNil: true},
+		{name: "externally provisioned waits for a valid interface", state: metal3api.StateExternallyProvisioned, external: true, invalidInterface: true, emptySnapshot: true, wantNil: true},
+		{name: "externally provisioned is busy", state: metal3api.StateExternallyProvisioned, external: true, busy: true, wantVLAN: 200, wantSnapshotVLAN: 100},
+		{name: "externally provisioned adds interfaces", state: metal3api.StateExternallyProvisioned, external: true, emptySnapshot: true, wantVLAN: 200, wantSnapshotVLAN: 200},
+		{name: "externally provisioned changes VLAN", state: metal3api.StateExternallyProvisioned, external: true, wantVLAN: 200, wantSnapshotVLAN: 200},
+		{name: "externally provisioned removes interfaces", state: metal3api.StateExternallyProvisioned, external: true, removeInterfaces: true},
+		{name: "externally provisioned preserves config on invalid interface", state: metal3api.StateExternallyProvisioned, external: true, invalidInterface: true, wantVLAN: 100, wantSnapshotVLAN: 100},
 		{name: "registering applies desired config", state: metal3api.StateRegistering, wantVLAN: 200, wantSnapshotVLAN: 200},
 		{name: "available applies desired config", state: metal3api.StateAvailable, wantVLAN: 200, wantSnapshotVLAN: 200},
 		{name: "busy registration preserves snapshot", state: metal3api.StateAvailable, busy: true, wantVLAN: 200, wantSnapshotVLAN: 100},
@@ -468,6 +482,7 @@ func TestRegisterHostSelectsNetworkConfig(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			testHost, reconciler, prov := networkRegistrationFixture(t, tt.state)
+			testHost.Spec.ExternallyProvisioned = tt.external
 			if tt.initial {
 				testHost.Status.Provisioning.ID = ""
 			}
@@ -499,7 +514,9 @@ func TestRegisterHostSelectsNetworkConfig(t *testing.T) {
 				assert.Nil(t, configs)
 			} else {
 				require.NotNil(t, configs, "an empty map must suppress pending configuration during recovery")
-				if tt.wantVLAN == 0 {
+				if tt.external && tt.removeInterfaces {
+				assert.Equal(t, map[string]*provisioner.PortConfig{"00:11:22:33:44:55": nil}, configs)
+			} else if tt.wantVLAN == 0 {
 					assert.Empty(t, configs)
 				} else {
 					require.Len(t, configs, 1)

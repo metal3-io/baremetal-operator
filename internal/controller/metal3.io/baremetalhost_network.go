@@ -265,6 +265,24 @@ func (r *BareMetalHostReconciler) performNetworkInterfaceValidation(ctx context.
 	return r.setNetworkInterfaceValidation(host, metav1.ConditionTrue, reason, message)
 }
 
+func registrationPortConfigs(info *reconcileInfo) map[string]*provisioner.PortConfig {
+	state := info.host.Status.Provisioning.State
+	if state == metal3api.StateExternallyProvisioned && !info.host.Spec.ExternallyProvisioned {
+		return nil
+	}
+	if (state != metal3api.StateExternallyProvisioned && state != metal3api.StateRegistering) || info.portConfigs == nil {
+		return info.portConfigs
+	}
+	configs := maps.Clone(info.portConfigs)
+	for _, applied := range info.host.Status.AppliedNetworkAttachmentConfigs {
+		mac := strings.ToLower(applied.MACAddress)
+		if _, ok := configs[mac]; !ok {
+			configs[mac] = nil
+		}
+	}
+	return configs
+}
+
 // buildAppliedNetworkAttachmentConfigs builds the applied status from the resolved
 // configs map and the host's network interfaces.
 func buildAppliedNetworkAttachmentConfigs(info *reconcileInfo) []metal3api.AppliedNetworkAttachmentConfig {
@@ -307,6 +325,10 @@ func buildAppliedNetworkAttachmentConfigs(info *reconcileInfo) []metal3api.Appli
 // status. These configs are only a recovery hint for a replacement Ironic
 // node; normal reconciliation continues to resolve the current HNAs.
 func buildRecoveryPortConfigs(info *reconcileInfo) map[string]*provisioner.PortConfig {
+	if info.host.Spec.ExternallyProvisioned && len(info.host.Status.AppliedNetworkAttachmentConfigs) == 0 {
+		return nil
+	}
+
 	// An empty snapshot on a registered host means no switchport config was
 	// applied. Preserve it during recovery instead of using pending changes.
 	configs := make(map[string]*provisioner.PortConfig)

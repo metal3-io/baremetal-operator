@@ -3148,3 +3148,189 @@ func TestUpdateNodePort(t *testing.T) {
 		})
 	}
 }
+
+func TestRegisterExternallyProvisionedPort(t *testing.T) {
+	const mac = "aa:bb:cc:dd:ee:ff"
+	const replaceVLAN = `[{"op":"replace","path":"/extra/switchport","value":{"mode":"access","native_vlan":200}}]`
+	const removePortConfig = `[{"op":"remove","path":"/extra/switchport","value":null}]`
+	desired := map[string]*provisioner.PortConfig{
+		mac: {SwitchPortConfig: metal3api.SwitchPortConfig{Mode: metal3api.SwitchportModeAccess, NativeVLAN: 200}},
+	}
+	for _, tc := range []struct {
+		name      string
+		state     metal3api.ProvisioningState
+		configs   map[string]*provisioner.PortConfig
+		bootMAC   string
+		wantPatch string
+	}{
+		{"change VLAN", metal3api.StateExternallyProvisioned, desired, mac, replaceVLAN},
+		{"remove managed config", metal3api.StateExternallyProvisioned, map[string]*provisioner.PortConfig{mac: nil}, mac, removePortConfig},
+		{"remove without hardware details or boot MAC", metal3api.StateExternallyProvisioned, map[string]*provisioner.PortConfig{mac: nil}, "", removePortConfig},
+		{"empty snapshot", metal3api.StateExternallyProvisioned, map[string]*provisioner.PortConfig{}, mac, ""},
+		{"leave unmanaged port alone", metal3api.StateExternallyProvisioned, nil, mac, ""},
+		{"defer changes on a provisioned host", metal3api.StateProvisioned, desired, mac, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			host := makeHost()
+			host.Spec.BootMACAddress = tc.bootMAC
+			host.Spec.ExternallyProvisioned = tc.state == metal3api.StateExternallyProvisioned
+			host.Status.Provisioning.ID = "node-uuid"
+			node := nodes.Node{
+				Name:           host.Namespace + nameSeparator + host.Name,
+				UUID:           host.Status.Provisioning.ID,
+				ProvisionState: string(nodes.Active),
+			}
+			port := ports.Port{
+				NodeUUID: node.UUID,
+				UUID:     "port-uuid",
+				Address:  mac,
+				Extra:    map[string]any{"switchport": map[string]any{"mode": "access", "native_vlan": 100}},
+			}
+			unmanaged := port
+			unmanaged.UUID = "unmanaged-uuid"
+			unmanaged.Address = "aa:bb:cc:dd:ee:01"
+			list, err := json.Marshal(map[string][]ports.Port{"ports": {port, unmanaged}})
+			require.NoError(t, err)
+			ironic := testserver.NewIronic(t).Node(node).NodeUpdate(node)
+			ironic.AddDefaultResponse("/v1/ports/detail", http.MethodGet, http.StatusOK, string(list))
+			ironic.AddDefaultResponse("/v1/ports", http.MethodGet, http.StatusOK, string(list))
+			ironic.AddDefaultResponse("/v1/ports/"+port.UUID, http.MethodPatch, http.StatusOK, "{}")
+			ironic.AddDefaultResponse("/v1/ports/"+unmanaged.UUID, http.MethodPatch, http.StatusOK, "{}")
+			ironic.Start()
+			defer ironic.Stop()
+
+			auth := clients.AuthConfig{Type: clients.NoAuth}
+			prov, err := newProvisionerWithSettings(host, bmc.Credentials{}, nullEventPublisher, ironic.Endpoint(), auth)
+			require.NoError(t, err)
+			prov.config.enableNetworking = true
+			result, _, err := prov.Register(t.Context(), provisioner.ManagementAccessData{
+				State:       tc.state,
+				PortConfigs: tc.configs,
+			}, false, false)
+			require.NoError(t, err)
+			require.Empty(t, result.ErrorMessage)
+			require.Contains(t, ironic.Requests, "/v1/ports")
+			assert.NotContains(t, ironic.Requests, "/v1/ports/"+unmanaged.UUID)
+			body, patched := ironic.GetLastRequestFor("/v1/ports/"+port.UUID, http.MethodPatch)
+			require.Equal(t, tc.wantPatch != "", patched)
+			if patched {
+				assert.JSONEq(t, tc.wantPatch, body)
+			}
+		})
+	}
+}
+
+func registerExternallyProvisionedNode(t *testing.T, state metal3api.ProvisioningState, maintenance bool, nodePorts []ports.Port, configs map[string]*provisioner.PortConfig) (*testserver.IronicMock, provisioner.Result, error) {
+	t.Helper()
+	host := makeHost()
+	host.Spec.BootMACAddress = nodePorts[0].Address
+	host.Spec.ExternallyProvisioned = true
+	host.Status.Provisioning.ID = "node-uuid"
+	node := nodes.Node{
+		Name:           host.Namespace + nameSeparator + host.Name,
+		UUID:           "node-uuid",
+		ProvisionState: string(nodes.Active),
+		Maintenance:    maintenance,
+	}
+	body, err := json.Marshal(map[string][]ports.Port{"ports": nodePorts})
+	require.NoError(t, err)
+	ironic := testserver.NewIronic(t).Node(node).NodeUpdate(node)
+	ironic.AddDefaultResponse("/v1/ports/detail", http.MethodGet, http.StatusOK, string(body))
+	ironic.AddDefaultResponse("/v1/ports", http.MethodGet, http.StatusOK, string(body))
+	for _, port := range nodePorts {
+		ironic.AddDefaultResponse("/v1/ports/"+port.UUID, http.MethodPatch, http.StatusOK, "{}")
+	}
+	ironic.Start()
+	t.Cleanup(ironic.Stop)
+	prov, err := newProvisionerWithSettings(host, bmc.Credentials{}, nullEventPublisher, ironic.Endpoint(), clients.AuthConfig{Type: clients.NoAuth})
+	require.NoError(t, err)
+	prov.config.enableNetworking = true
+	result, _, err := prov.Register(t.Context(), provisioner.ManagementAccessData{State: state, PortConfigs: configs}, false, false)
+	return ironic, result, err
+}
+
+func TestRegisterActiveNodeLocalLinkConnection(t *testing.T) {
+	const mac = "aa:bb:cc:dd:ee:ff"
+	configs := map[string]*provisioner.PortConfig{mac: {
+		SwitchPortConfig:     metal3api.SwitchPortConfig{Mode: metal3api.SwitchportModeAccess, NativeVLAN: 200},
+		SwitchPortIdentifier: &metal3api.SwitchPortIdentifier{SwitchID: "aa:bb:cc:dd:ee:99", PortID: "Eth1/1"},
+	}}
+	for _, tc := range []struct {
+		name        string
+		existing    map[string]any
+		maintenance bool
+		wantError   string
+	}{
+		{name: "missing connection data", wantError: "has no local_link_connection"},
+		{name: "different connection data", existing: map[string]any{"switch_id": "aa:bb:cc:dd:ee:01", "port_id": "Eth1/2"}, wantError: "does not match"},
+		{name: "missing connection data in maintenance mode", maintenance: true},
+		{name: "matching connection data", existing: map[string]any{"switch_id": "aa:bb:cc:dd:ee:99", "port_id": "Eth1/1"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			port := ports.Port{NodeUUID: "node-uuid", UUID: "port-uuid", Address: mac, LocalLinkConnection: tc.existing}
+			ironic, result, err := registerExternallyProvisionedNode(t, metal3api.StateExternallyProvisioned, tc.maintenance, []ports.Port{port}, configs)
+			require.NoError(t, err)
+			body, patched := ironic.GetLastRequestFor("/v1/ports/port-uuid", http.MethodPatch)
+			if tc.wantError != "" {
+				assert.Contains(t, result.ErrorMessage, tc.wantError)
+				assert.Contains(t, result.ErrorMessage, "maintenance mode")
+				assert.Contains(t, result.ErrorMessage, port.UUID)
+				assert.Contains(t, result.ErrorMessage, mac)
+				assert.Zero(t, result.RequeueAfter)
+				assert.False(t, patched)
+				return
+			}
+			assert.Empty(t, result.ErrorMessage)
+			require.True(t, patched)
+			if tc.maintenance {
+				assert.Contains(t, body, "local_link_connection")
+			} else {
+				assert.NotContains(t, body, "local_link_connection")
+			}
+		})
+	}
+}
+
+func TestRegisterRegisteringKeepsUnlistedPorts(t *testing.T) {
+	const mac = "aa:bb:cc:dd:ee:ff"
+	port := ports.Port{NodeUUID: "node-uuid", UUID: "port-uuid", Address: mac}
+	other := ports.Port{
+		NodeUUID: "node-uuid",
+		UUID:     "other-uuid",
+		Address:  "aa:bb:cc:dd:ee:01",
+		Extra:    map[string]any{"switchport": map[string]any{"mode": "access", "native_vlan": 100}},
+	}
+	configs := map[string]*provisioner.PortConfig{mac: {
+		SwitchPortConfig: metal3api.SwitchPortConfig{Mode: metal3api.SwitchportModeAccess, NativeVLAN: 200},
+	}}
+	ironic, result, err := registerExternallyProvisionedNode(t, metal3api.StateRegistering, false, []ports.Port{port, other}, configs)
+	require.NoError(t, err)
+	assert.Empty(t, result.ErrorMessage)
+	_, patched := ironic.GetLastRequestFor("/v1/ports/port-uuid", http.MethodPatch)
+	assert.True(t, patched)
+	_, patched = ironic.GetLastRequestFor("/v1/ports/other-uuid", http.MethodPatch)
+	assert.False(t, patched)
+}
+
+func TestRegisterPreflightsAllActivePorts(t *testing.T) {
+	const first = "aa:bb:cc:dd:ee:01"
+	const second = "aa:bb:cc:dd:ee:02"
+	configs := map[string]*provisioner.PortConfig{
+		first: {SwitchPortConfig: metal3api.SwitchPortConfig{Mode: metal3api.SwitchportModeAccess, NativeVLAN: 200}},
+		second: {
+			SwitchPortConfig:     metal3api.SwitchPortConfig{Mode: metal3api.SwitchportModeAccess, NativeVLAN: 300},
+			SwitchPortIdentifier: &metal3api.SwitchPortIdentifier{SwitchID: "aa:bb:cc:dd:ee:99", PortID: "Eth1/2"},
+		},
+	}
+	nodePorts := []ports.Port{
+		{NodeUUID: "node-uuid", UUID: "first-uuid", Address: first},
+		{NodeUUID: "node-uuid", UUID: "second-uuid", Address: second},
+	}
+	ironic, result, err := registerExternallyProvisionedNode(t, metal3api.StateExternallyProvisioned, false, nodePorts, configs)
+	require.NoError(t, err)
+	require.Contains(t, result.ErrorMessage, "second-uuid")
+	for _, port := range nodePorts {
+		_, patched := ironic.GetLastRequestFor("/v1/ports/"+port.UUID, http.MethodPatch)
+		assert.False(t, patched)
+	}
+}

@@ -991,9 +991,12 @@ func (r *BareMetalHostReconciler) registerHost(ctx context.Context, prov provisi
 	}
 
 	previousProvisioningID := info.host.Status.Provisioning.ID
-	if previousProvisioningID != "" &&
-		(!provisioner.CanUpdateSwitchPortConfig(info.host.Status.Provisioning.State) ||
-			info.portConfigs == nil) {
+	state := info.host.Status.Provisioning.State
+	canUpdatePorts := provisioner.CanUpdateSwitchPortConfig(state) ||
+		(state == metal3api.StateExternallyProvisioned && info.host.Spec.ExternallyProvisioned)
+	if state == metal3api.StateAvailable && info.host.Spec.ExternallyProvisioned {
+		info.portConfigs = nil
+	} else if previousProvisioningID != "" && (!canUpdatePorts || info.portConfigs == nil) {
 		// If we had already registered this host with Ironic, and it is not in
 		// a state that allows for updating ports to the current HNA settings OR
 		// the current HNA settings are not valid, then we must rebuild the
@@ -1017,7 +1020,7 @@ func (r *BareMetalHostReconciler) registerHost(ctx context.Context, prov provisi
 			HardwareData:               info.hardwareData,
 			DisableInspection:          info.host.InspectionDisabled(),
 			InspectionMode:             info.host.Spec.InspectionMode,
-			PortConfigs:                info.portConfigs,
+			PortConfigs:                registrationPortConfigs(info),
 		},
 		credsChanged,
 		info.host.Status.ErrorType == metal3api.RegistrationError)
@@ -1131,7 +1134,7 @@ func (r *BareMetalHostReconciler) registerHost(ctx context.Context, prov provisi
 	// empty map when NI was removed (clean up), or populated (apply).
 	// Only update during states where the provisioner can actually
 	// modify Ironic ports so status reflects what is applied.
-	if info.portConfigs != nil && provisioner.CanUpdateSwitchPortConfig(info.host.Status.Provisioning.State) {
+	if info.portConfigs != nil && canUpdatePorts {
 		desired := buildAppliedNetworkAttachmentConfigs(info)
 		if !reflect.DeepEqual(desired, info.host.Status.AppliedNetworkAttachmentConfigs) {
 			info.host.Status.AppliedNetworkAttachmentConfigs = desired

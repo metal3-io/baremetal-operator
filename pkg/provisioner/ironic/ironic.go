@@ -69,6 +69,8 @@ func NewMacAddressConflictError(address, node string) error {
 	return macAddressConflictError{Address: address, ExistingNode: node}
 }
 
+var errLocalLinkConnectionActive = errors.New("local_link_connection cannot be changed while the node is active")
+
 type ironicConfig struct {
 	havePreprovImgBuilder                 bool
 	deployKernelURL                       string
@@ -345,6 +347,37 @@ func (p *ironicProvisioner) createNodePort(ctx context.Context, uuid string, nic
 	return nil
 }
 
+func desiredLocalLinkConnection(portConfig *provisioner.PortConfig, nic *metal3api.NIC) map[string]any {
+	if portConfig == nil {
+		return nil
+	}
+	if portConfig.SwitchPortIdentifier != nil {
+		return buildLocalLinkFromConfig(portConfig.SwitchPortIdentifier)
+	}
+	if nic != nil {
+		return buildLocalLinkFromNIC(*nic)
+	}
+	return nil
+}
+
+func checkLocalLinkConnectionUpdate(ironicNode *nodes.Node, existingPort ports.Port, portConfig *provisioner.PortConfig, nic *metal3api.NIC) error {
+	if nodes.ProvisionState(ironicNode.ProvisionState) != nodes.Active || ironicNode.Maintenance {
+		return nil
+	}
+	llc := desiredLocalLinkConnection(portConfig, nic)
+	if llc == nil || reflect.DeepEqual(existingPort.LocalLinkConnection, llc) {
+		return nil
+	}
+	if len(existingPort.LocalLinkConnection) == 0 {
+		return fmt.Errorf(
+			"port %s (%s) has no local_link_connection in Ironic. %w. Put the node into Ironic maintenance mode first",
+			existingPort.UUID, existingPort.Address, errLocalLinkConnectionActive)
+	}
+	return fmt.Errorf(
+		"port %s (%s) local_link_connection in Ironic does not match the configured switch port. %w. Put the node into Ironic maintenance mode first",
+		existingPort.UUID, existingPort.Address, errLocalLinkConnectionActive)
+}
+
 // updateNodePort updates port with local_link_connection and switchport data.
 // The nic parameter provides LLDP fallback data for local_link_connection
 // when no manual SwitchPortIdentifier is configured.
@@ -374,12 +407,7 @@ func (p *ironicProvisioner) updateNodePort(ctx context.Context, existingPort por
 			})
 		}
 
-		var llc map[string]any
-		if portConfig.SwitchPortIdentifier != nil {
-			llc = buildLocalLinkFromConfig(portConfig.SwitchPortIdentifier)
-		} else if nic != nil {
-			llc = buildLocalLinkFromNIC(*nic)
-		}
+		llc := desiredLocalLinkConnection(portConfig, nic)
 		if llc != nil && !reflect.DeepEqual(existingPort.LocalLinkConnection, llc) {
 			op := ports.AddOp
 			if len(existingPort.LocalLinkConnection) > 0 {

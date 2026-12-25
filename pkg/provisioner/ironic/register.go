@@ -212,10 +212,13 @@ func (p *ironicProvisioner) Register(ctx context.Context, data provisioner.Manag
 		// HardwareData whenever inspection data is available.
 		// Avoid updating existing ports during active operations
 		// (provisioning, deprovisioning, etc.) to prevent disruption.
-		updateExisting := provisioner.CanUpdateSwitchPortConfig(data.State)
-		err = p.createPortsForNode(ctx, ironicNode, data.HardwareData, updateExisting)
+		err = p.createPortsForNode(ctx, ironicNode, data.HardwareData, data.State)
 		if err != nil {
-			result, err = transientError(err)
+			if errors.Is(err, errLocalLinkConnectionActive) {
+				result, err = operationFailed(err.Error())
+			} else {
+				result, err = transientError(err)
+			}
 			return result, provID, err
 		}
 	default:
@@ -372,19 +375,20 @@ func (p *ironicProvisioner) enrollNode(ctx context.Context, data provisioner.Man
 	return ironicNode, false, nil
 }
 
-func (p *ironicProvisioner) createPortsForNode(ctx context.Context, ironicNode *nodes.Node, hardwareData *metal3api.HardwareData, updateExisting bool) error {
+func (p *ironicProvisioner) createPortsForNode(ctx context.Context, ironicNode *nodes.Node, hardwareData *metal3api.HardwareData, state metal3api.ProvisioningState) error {
 	var nics []metal3api.NIC
 	if hardwareData != nil && hardwareData.Spec.HardwareDetails != nil {
 		nics = hardwareData.Spec.HardwareDetails.NIC
 	}
 
-	if p.bootMACAddress == "" && len(nics) == 0 {
+	external := state == metal3api.StateExternallyProvisioned
+	updateExisting := (external || provisioner.CanUpdateSwitchPortConfig(state)) && p.config.enableNetworking && p.portConfigs != nil
+	if p.bootMACAddress == "" && len(nics) == 0 && !(external && updateExisting) {
 		// we don't have anything to process, gracefully returning
 		return nil
 	}
 
-	needDetail := updateExisting && p.config.enableNetworking && p.portConfigs != nil
-	detail := portFieldLevel(needDetail)
+	detail := portFieldLevel(updateExisting)
 	ironicNodePorts, err := p.getPorts(ctx, ironicNode.UUID, "", detail)
 	if err != nil {
 		return err
@@ -419,6 +423,20 @@ func (p *ironicProvisioner) createPortsForNode(ctx context.Context, ironicNode *
 		}
 	}
 
+	var nicByMAC map[string]*metal3api.NIC
+	if updateExisting {
+		nicByMAC = make(map[string]*metal3api.NIC, len(nics))
+		for i := range nics {
+			nicByMAC[strings.ToLower(nics[i].MAC)] = &nics[i]
+		}
+		for _, port := range ironicNodePorts {
+			mac := strings.ToLower(port.Address)
+			if err := checkLocalLinkConnectionUpdate(ironicNode, port, p.portConfigs[mac], nicByMAC[mac]); err != nil {
+				return err
+			}
+		}
+	}
+
 	if len(portsToCreate) > 0 {
 		p.log.Info("creating ports for node", "nodeUUID", ironicNode.UUID, "MACs", slices.Collect(maps.Keys(portsToCreate)))
 	}
@@ -433,23 +451,15 @@ func (p *ironicProvisioner) createPortsForNode(ctx context.Context, ironicNode *
 	// Update switchport configs on existing ports that have drifted.
 	// The detail flag on the initial listing ensures we have the Extra
 	// and LocalLinkConnection fields needed for comparison.
-	if updateExisting && p.config.enableNetworking && p.portConfigs != nil {
+	if updateExisting {
 		p.log.Info("updating ports for node", "nodeUUID", ironicNode.UUID, "MACs", slices.Collect(maps.Keys(ironicNodePortsList)))
-		nicByMAC := make(map[string]metal3api.NIC, len(nics))
-		for _, nic := range nics {
-			nicByMAC[strings.ToLower(nic.MAC)] = nic
-		}
 		for _, port := range ironicNodePorts {
 			mac := strings.ToLower(port.Address)
-			// Absent keys yield nil, which tells updateNodePort to remove
-			// any existing switchport config — this is intentional cleanup
-			// for ports no longer referenced by a NetworkInterface.
-			config := p.portConfigs[mac]
-			var nic *metal3api.NIC
-			if n, ok := nicByMAC[mac]; ok {
-				nic = &n
+			config, listed := p.portConfigs[mac]
+			if !listed && (state == metal3api.StateRegistering || external) {
+				continue
 			}
-			if err := p.updateNodePort(ctx, port, config, nic); err != nil {
+			if err := p.updateNodePort(ctx, port, config, nicByMAC[mac]); err != nil {
 				return err
 			}
 		}

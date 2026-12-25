@@ -1425,18 +1425,19 @@ func (r *BareMetalHostReconciler) actionPreparing(ctx context.Context, prov prov
 			info.log.V(VerbosityLevelDebug).Info("handling cleaning error in controller")
 			clearHostProvisioningSettings(info.host)
 		}
-		if hfcDirty && hfc.Status.Updates != nil {
+		if hfcDirty || firmwareUpdateInFlight(hfc) {
 			info.log.Info("handling cleaning error during firmware update")
-			hfc.Status.Updates = nil
-			if err := r.Status().Update(ctx, hfc); err != nil {
-				return actionError{fmt.Errorf("failed to update hostfirmwarecomponents status: %w", err)}
+			if clearFirmwareUpdateAfterFailure(hfc) {
+				if err := r.Status().Update(ctx, hfc); err != nil {
+					return actionError{fmt.Errorf("failed to update hostfirmwarecomponents status: %w", err)}
+				}
 			}
 		}
 		return recordActionFailure(info, metal3api.PreparationError, provResult.ErrorMessage)
 	}
 
 	if hfcDirty && started {
-		hfcStillDirty, err := r.saveHostFirmwareComponents(ctx, prov, info, hfc)
+		hfcStillDirty, err := r.markHostFirmwareComponentsStarted(ctx, prov, info, hfc)
 		if err != nil {
 			return actionError{fmt.Errorf("could not save the host firmware components: %w", err)}
 		}
@@ -1466,6 +1467,10 @@ func (r *BareMetalHostReconciler) actionPreparing(ctx context.Context, prov prov
 			return actionUpdate{result}
 		}
 		return result
+	}
+
+	if err := r.recordCompletedFirmwareUpdate(ctx, prov, info, hfc); err != nil {
+		return actionError{err}
 	}
 
 	return actionComplete{}
@@ -1631,6 +1636,10 @@ func (r *BareMetalHostReconciler) actionDeprovisioning(ctx context.Context, prov
 		return actionContinue{}
 	}
 
+	if err := r.clearPendingFirmwareUpdate(ctx, info); err != nil {
+		return actionError{err}
+	}
+
 	// After the provisioner is done, clear the provisioning settings
 	// so we transition to the next state.
 	info.host.Status.Provisioning.Image = metal3api.Image{}
@@ -1718,6 +1727,11 @@ func (r *BareMetalHostReconciler) doServiceIfNeeded(ctx context.Context, prov pr
 			if provResult.Dirty {
 				return actionContinue{provResult.RequeueAfter}
 			}
+			if liveFirmwareUpdatesAllowed {
+				if err := r.clearPendingFirmwareUpdate(ctx, info); err != nil {
+					return actionError{err}
+				}
+			}
 			info.log.Info("successfully recovered from servicing error")
 			if clearErrorWithStatus(info.host, metal3api.OperationalStatusOK) {
 				return actionUpdate{}
@@ -1758,6 +1772,14 @@ func (r *BareMetalHostReconciler) doServiceIfNeeded(ctx context.Context, prov pr
 		}
 
 		servicingData.HasFirmwareSpec = servicingData.HasFirmwareSpec || (hfc != nil && len(hfc.Spec.Updates) > 0)
+	} else if info.host.Status.OperationalStatus == metal3api.OperationalStatusServicing || info.host.Status.ErrorType == metal3api.ServicingError {
+		pending := &metal3api.HostFirmwareComponents{}
+		if err := r.Get(ctx, info.request.NamespacedName, pending); err != nil && !k8serrors.IsNotFound(err) {
+			return actionError{fmt.Errorf("could not load pending firmware updates: %w", err)}
+		}
+		if firmwareUpdateInFlight(pending) {
+			hfc = pending
+		}
 	}
 
 	hasChanges := hfsDirty || hfcDirty
@@ -1787,10 +1809,11 @@ func (r *BareMetalHostReconciler) doServiceIfNeeded(ctx context.Context, prov pr
 	}
 	if provResult.ErrorMessage != "" {
 		info.host.Status.Provisioning.Firmware = nil
-		if hfcDirty && hfc.Status.Updates != nil {
-			hfc.Status.Updates = nil
-			if err = r.Status().Update(ctx, hfc); err != nil {
-				return actionError{fmt.Errorf("failed to update hostfirmwarecomponents status: %w", err)}
+		if hfcDirty || firmwareUpdateInFlight(hfc) {
+			if clearFirmwareUpdateAfterFailure(hfc) {
+				if err = r.Status().Update(ctx, hfc); err != nil {
+					return actionError{fmt.Errorf("failed to update hostfirmwarecomponents status: %w", err)}
+				}
 			}
 		}
 		result = recordActionFailure(info, metal3api.ServicingError, provResult.ErrorMessage)
@@ -1799,8 +1822,16 @@ func (r *BareMetalHostReconciler) doServiceIfNeeded(ctx context.Context, prov pr
 
 	dirty := clearErrorWithStatus(info.host, metal3api.OperationalStatusServicing)
 
+	if !hfcDirty && started && !servicingData.HasFirmwareSpec && firmwareUpdateInFlight(hfc) {
+		hfc.Status.PendingUpdates = nil
+		hfc.Status.Updates = nil
+		if err = r.Status().Update(ctx, hfc); err != nil {
+			return actionError{fmt.Errorf("failed to update hostfirmwarecomponents status: %w", err)}
+		}
+	}
+
 	if hfcDirty && started {
-		hfcDirty, err = r.saveHostFirmwareComponents(ctx, prov, info, hfc)
+		hfcDirty, err = r.markHostFirmwareComponentsStarted(ctx, prov, info, hfc)
 		if err != nil {
 			return actionError{fmt.Errorf("could not save the host firmware components: %w", err)}
 		}
@@ -1817,6 +1848,10 @@ func (r *BareMetalHostReconciler) doServiceIfNeeded(ctx context.Context, prov pr
 		return actionUpdate{resultAction}
 	} else if provResult.Dirty {
 		return resultAction
+	}
+
+	if err := r.recordCompletedFirmwareUpdate(ctx, prov, info, hfc); err != nil {
+		return actionError{err}
 	}
 
 	// Servicing is finished at this point, clean up operational status
@@ -2298,9 +2333,88 @@ func saveHostProvisioningSettings(host *metal3api.BareMetalHost, info *reconcile
 	return dirty, nil
 }
 
+func firmwareUpdatesMismatch(hfc *metal3api.HostFirmwareComponents) bool {
+	if len(hfc.Spec.Updates) == 0 && len(hfc.Status.Updates) == 0 {
+		return false
+	}
+	return !reflect.DeepEqual(hfc.Status.Updates, hfc.Spec.Updates)
+}
+
+func firmwareUpdateInFlight(hfc *metal3api.HostFirmwareComponents) bool {
+	return hfc != nil && len(hfc.Status.PendingUpdates) > 0
+}
+
+func clearFirmwareUpdateAfterFailure(hfc *metal3api.HostFirmwareComponents) bool {
+	if hfc == nil {
+		return false
+	}
+	dirty := hfc.Status.PendingUpdates != nil || hfc.Status.Updates != nil
+	hfc.Status.PendingUpdates = nil
+	hfc.Status.Updates = nil
+	if setUpdatesCondition(hfc.GetGeneration(), &hfc.Status,
+		metal3api.HostFirmwareComponentsChangeDetected, metav1.ConditionTrue, reasonValidComponent, "") {
+		dirty = true
+	}
+	return dirty
+}
+
+func (r *BareMetalHostReconciler) clearPendingFirmwareUpdate(ctx context.Context, info *reconcileInfo) error {
+	hfc := &metal3api.HostFirmwareComponents{}
+	if err := r.Get(ctx, info.request.NamespacedName, hfc); err != nil {
+		if k8serrors.IsNotFound(err) {
+			return nil
+		}
+		return fmt.Errorf("could not load hostFirmwareComponents: %w", err)
+	}
+	dirty := hfc.Status.PendingUpdates != nil
+	hfc.Status.PendingUpdates = nil
+	if len(hfc.Spec.Updates) == 0 && hfc.Status.Updates != nil {
+		hfc.Status.Updates = nil
+		dirty = true
+	}
+	changeDetected := metav1.ConditionFalse
+	if firmwareUpdatesMismatch(hfc) {
+		changeDetected = metav1.ConditionTrue
+	}
+	if setUpdatesCondition(hfc.GetGeneration(), &hfc.Status,
+		metal3api.HostFirmwareComponentsChangeDetected, changeDetected, reasonValidComponent, "") {
+		dirty = true
+	}
+	if dirty {
+		if err := r.Status().Update(ctx, hfc); err != nil {
+			return fmt.Errorf("failed to update hostfirmwarecomponents status: %w", err)
+		}
+	}
+	return nil
+}
+
+func (r *BareMetalHostReconciler) recordCompletedFirmwareUpdate(ctx context.Context, prov provisioner.Provisioner, info *reconcileInfo, hfc *metal3api.HostFirmwareComponents) error {
+	if !firmwareUpdateInFlight(hfc) {
+		return nil
+	}
+	dirty, err := r.saveHostFirmwareComponents(ctx, prov, info, hfc)
+	if err != nil {
+		return fmt.Errorf("could not save the host firmware components: %w", err)
+	}
+	if dirty {
+		if err := r.Status().Update(ctx, hfc); err != nil {
+			return fmt.Errorf("failed to update hostfirmwarecomponents status: %w", err)
+		}
+	}
+	return nil
+}
+
 func (r *BareMetalHostReconciler) saveHostFirmwareComponents(ctx context.Context, prov provisioner.Provisioner, info *reconcileInfo, hfc *metal3api.HostFirmwareComponents) (dirty bool, err error) {
+	return r.updateHostFirmwareComponentsStatus(ctx, prov, info, hfc, true)
+}
+
+func (r *BareMetalHostReconciler) markHostFirmwareComponentsStarted(ctx context.Context, prov provisioner.Provisioner, info *reconcileInfo, hfc *metal3api.HostFirmwareComponents) (dirty bool, err error) {
+	return r.updateHostFirmwareComponentsStatus(ctx, prov, info, hfc, false)
+}
+
+func (r *BareMetalHostReconciler) updateHostFirmwareComponentsStatus(ctx context.Context, prov provisioner.Provisioner, info *reconcileInfo, hfc *metal3api.HostFirmwareComponents, applied bool) (dirty bool, err error) {
 	dirty = false
-	if reflect.DeepEqual(hfc.Status.Updates, hfc.Spec.Updates) {
+	if applied && len(hfc.Status.PendingUpdates) == 0 && !firmwareUpdatesMismatch(hfc) {
 		info.log.V(VerbosityLevelDebug).Info("not saving hostFirmwareComponents information since it is not necessary")
 		return dirty, nil
 	}
@@ -2309,8 +2423,32 @@ func (r *BareMetalHostReconciler) saveHostFirmwareComponents(ctx context.Context
 		"specUpdates", hfc.Spec.Updates,
 		"statusUpdates", hfc.Status.Updates)
 
-	hfc.Status.Updates = make([]metal3api.FirmwareUpdate, len(hfc.Spec.Updates))
-	hfc.Status.Updates = hfc.Spec.Updates
+	// Retrieve new information about the firmware components stored in ironic
+	components, err := prov.GetFirmwareComponents(ctx)
+	if err != nil {
+		info.log.Error(err, "failed to get new information for firmware components in ironic")
+		return dirty, err
+	}
+
+	if applied {
+		if len(hfc.Status.PendingUpdates) > 0 {
+			hfc.Status.Updates = hfc.Status.PendingUpdates
+		} else {
+			hfc.Status.Updates = hfc.Spec.Updates
+		}
+		hfc.Status.PendingUpdates = nil
+		dirty = true
+	} else if len(hfc.Spec.Updates) == 0 {
+		if hfc.Status.PendingUpdates != nil || hfc.Status.Updates != nil {
+			dirty = true
+		}
+		hfc.Status.PendingUpdates = nil
+		hfc.Status.Updates = nil
+	} else {
+		hfc.Status.PendingUpdates = make([]metal3api.FirmwareUpdate, len(hfc.Spec.Updates))
+		copy(hfc.Status.PendingUpdates, hfc.Spec.Updates)
+		dirty = true
+	}
 
 	// The updates have been handed over to the provisioner, so they are no
 	// longer pending. Clear ChangeDetected now instead of waiting for the
@@ -2319,14 +2457,13 @@ func (r *BareMetalHostReconciler) saveHostFirmwareComponents(ctx context.Context
 	// already available again would see the stale condition and go back to
 	// preparing. Valid is already True, otherwise the BMH controller would not
 	// have picked up the updates (see hostObjectHasChanges).
-	setUpdatesCondition(hfc.GetGeneration(), &hfc.Status,
-		metal3api.HostFirmwareComponentsChangeDetected, metav1.ConditionFalse, reasonValidComponent, "")
-
-	// Retrieve new information about the firmware components stored in ironic
-	components, err := prov.GetFirmwareComponents(ctx)
-	if err != nil {
-		info.log.Error(err, "failed to get new information for firmware components in ironic")
-		return dirty, err
+	changeDetected := metav1.ConditionFalse
+	if applied && firmwareUpdatesMismatch(hfc) {
+		changeDetected = metav1.ConditionTrue
+	}
+	if setUpdatesCondition(hfc.GetGeneration(), &hfc.Status,
+		metal3api.HostFirmwareComponentsChangeDetected, changeDetected, reasonValidComponent, "") {
+		dirty = true
 	}
 	dirty = true
 
@@ -2335,6 +2472,7 @@ func (r *BareMetalHostReconciler) saveHostFirmwareComponents(ctx context.Context
 		for _, fwc := range components {
 			r.Log.Info("firmware component added for host", "component", fwc.Component)
 		}
+		dirty = true
 	}
 
 	return dirty, nil

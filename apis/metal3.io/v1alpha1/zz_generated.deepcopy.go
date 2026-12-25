@@ -1358,6 +1358,11 @@ func (in *HostFirmwareComponentsStatus) DeepCopyInto(out *HostFirmwareComponents
 		*out = make([]FirmwareUpdate, len(*in))
 		copy(*out, *in)
 	}
+	if in.PendingUpdates != nil {
+		in, out := &in.PendingUpdates, &out.PendingUpdates
+		*out = make([]FirmwareUpdate, len(*in))
+		copy(*out, *in)
+	}
 	if in.Components != nil {
 		in, out := &in.Components, &out.Components
 		*out = make([]FirmwareComponentStatus, len(*in))

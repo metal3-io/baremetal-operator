@@ -154,6 +154,22 @@ spec:
                 description: Time that the status was last updated
                 format: date-time
                 type: string
+              pendingUpdates:
+                description: |-
+                  PendingUpdates is the list of firmware updates handed to the provisioner
+                  that have not completed yet.
+                items:
+                  description: FirmwareUpdate defines a firmware update specification.
+                  properties:
+                    component:
+                      type: string
+                    url:
+                      type: string
+                  required:
+                  - component
+                  - url
+                  type: object
+                type: array
               updates:
                 description: |-
                   Updates is the list of all firmware components that should be updated

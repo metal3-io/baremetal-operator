@@ -72,6 +72,11 @@ type HostFirmwareComponentsStatus struct {
 	// +optional
 	Updates []FirmwareUpdate `json:"updates,omitempty"`
 
+	// PendingUpdates is the list of firmware updates handed to the provisioner
+	// that have not completed yet.
+	// +optional
+	PendingUpdates []FirmwareUpdate `json:"pendingUpdates,omitempty"`
+
 	// Components is the list of all available firmware components and their information.
 	Components []FirmwareComponentStatus `json:"components,omitempty"`
 

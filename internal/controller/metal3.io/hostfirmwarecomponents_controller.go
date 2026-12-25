@@ -173,10 +173,7 @@ func (r *HostFirmwareComponentsReconciler) updateHostFirmware(ctx context.Contex
 	dirty := false
 
 	// Check if the updates in the Spec are different than Status
-	updatesMismatch := !reflect.DeepEqual(info.hfc.Status.Updates, info.hfc.Spec.Updates)
-	if len(info.hfc.Spec.Updates) == 0 && len(info.hfc.Status.Updates) == 0 {
-		updatesMismatch = false
-	}
+	updatesMismatch := firmwareUpdatesMismatch(info.hfc)
 
 	reason := reasonValidComponent
 	generation := info.hfc.GetGeneration()
@@ -187,7 +184,11 @@ func (r *HostFirmwareComponentsReconciler) updateHostFirmware(ctx context.Contex
 	newStatus.Components = components
 
 	if updatesMismatch {
-		if setUpdatesCondition(generation, newStatus, metal3api.HostFirmwareComponentsChangeDetected, metav1.ConditionTrue, reason, "") {
+		changeDetected := metav1.ConditionTrue
+		if firmwareUpdateInFlight(info.hfc) {
+			changeDetected = metav1.ConditionFalse
+		}
+		if setUpdatesCondition(generation, newStatus, metal3api.HostFirmwareComponentsChangeDetected, changeDetected, reason, "") {
 			dirty = true
 		}
 

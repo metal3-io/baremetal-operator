@@ -6,6 +6,8 @@ cd "${REPO_ROOT}" || exit 1
 docker rm -f vbmctl-vbmc
 docker rm -f vbmctl-image-server-e2e
 docker rm -f vbmctl-sushy-tools
+docker rm -f vbmctl-oci-registry-public-e2e
+docker rm -f vbmctl-oci-registry-private-e2e
 
 "${REPO_ROOT}/tools/bmh_test/clean_local_bmh_test_setup.sh" "^bmo-e2e-"
 

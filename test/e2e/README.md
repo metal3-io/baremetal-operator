@@ -91,6 +91,13 @@ export GINKGO_FOCUS="basic should control power"
 A special tag `ironic` can be used to run all tests that exercise the Ironic
 provisioner (as opposed to only BMO itself).
 
+The OCI provisioning tests use local public and password-protected registries.
+`hack/ci-e2e.sh` starts them, publishes the cached Cirros disk image as an OCI
+artifact, and supplies the image URLs and temporary registry credentials to the
+tests. The public case uses a tag; the authenticated case uses a manifest digest.
+Both cases require a real Ironic deployment and are skipped with the fixture
+provider.
+
 Additionally, if you wish to run multiple different tests, just maually
 add another `--focus=` with string to the root Makefile's `test-e2e`
 target.

@@ -11,7 +11,7 @@
 #              ./ci-e2e.sh
 # -----------------------------------------------------------------------------
 
-set -eux
+set -euxo pipefail
 
 REPO_ROOT=$(realpath "$(dirname "${BASH_SOURCE[0]}")/..")
 
@@ -215,6 +215,88 @@ if [[ "${BMO_E2E_EMULATOR}" == "vbmc" ]] && [[ "${CI_E2E_SKIP_SETUP,,}" != "true
 elif [[ "${BMO_E2E_EMULATOR}" == "sushy-tools" ]]; then
   wait_for_sushy_tools
 fi
+
+OCI_PUBLIC_REGISTRY="vbmctl-oci-registry-public-e2e"
+OCI_PRIVATE_REGISTRY="vbmctl-oci-registry-private-e2e"
+OCI_AUTH_DIR=""
+
+# Invoked through the EXIT trap set in setup_oci_registries.
+# shellcheck disable=SC2317
+cleanup_oci_registries() {
+  docker rm -f "${OCI_PUBLIC_REGISTRY}" "${OCI_PRIVATE_REGISTRY}" >/dev/null 2>&1 || true
+  if [[ -n "${OCI_AUTH_DIR}" ]]; then
+    rm -r "${OCI_AUTH_DIR}"
+  fi
+}
+
+setup_oci_registries() {
+  local registry_image="docker.io/library/registry@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373"
+  local oras_image="ghcr.io/oras-project/oras@sha256:96ef3b6ddc71d8a6b7bcdae517f6b696bcb4f8abac4ea62beec1ee482f433a83"
+  local disk_format public_status private_status private_ref private_digest
+
+  disk_format="$(qemu-img info --output=json "${IMAGE_DIR}/${IMAGE_FILE}" | jq -r '.format')"
+  if [[ "${disk_format}" != "raw" && "${disk_format}" != "qcow2" ]]; then
+    echo "ERROR: Unsupported OCI test image format: ${disk_format}" >&2
+    return 1
+  fi
+
+  OCI_AUTH_DIR="$(mktemp -d)"
+  trap cleanup_oci_registries EXIT
+
+  # The registry password must not appear in CI shell traces or process arguments.
+  set +x
+  export OCI_REGISTRY_USER="e2euser"
+  OCI_REGISTRY_PASSWORD="$(uuidgen)"
+  export OCI_REGISTRY_PASSWORD
+  htpasswd -Bbn "${OCI_REGISTRY_USER}" "${OCI_REGISTRY_PASSWORD}" > "${OCI_AUTH_DIR}/htpasswd"
+  set -x
+
+  docker rm -f "${OCI_PUBLIC_REGISTRY}" "${OCI_PRIVATE_REGISTRY}" >/dev/null 2>&1 || true
+  docker run -d --name "${OCI_PUBLIC_REGISTRY}" -p "${IP_ADDRESS}:5000:5000" "${registry_image}"
+  docker run -d --name "${OCI_PRIVATE_REGISTRY}" -p "${IP_ADDRESS}:5001:5000" \
+    -e REGISTRY_AUTH=htpasswd \
+    -e REGISTRY_AUTH_HTPASSWD_REALM=bmo-e2e \
+    -e REGISTRY_AUTH_HTPASSWD_PATH=/auth/htpasswd \
+    -v "${OCI_AUTH_DIR}/htpasswd:/auth/htpasswd:ro" "${registry_image}"
+
+  for ((attempt = 0; attempt < 30; attempt++)); do
+    public_status="$(curl -s -o /dev/null -w '%{http_code}' "http://${IP_ADDRESS}:5000/v2/" || true)"
+    private_status="$(curl -s -o /dev/null -w '%{http_code}' "http://${IP_ADDRESS}:5001/v2/" || true)"
+    if [[ "${public_status}" == "200" && "${private_status}" == "401" ]]; then
+      break
+    fi
+    sleep 1
+  done
+  if [[ "${public_status}" != "200" || "${private_status}" != "401" ]]; then
+    echo "ERROR: OCI test registries did not become ready" >&2
+    docker logs "${OCI_PUBLIC_REGISTRY}" >&2 || true
+    docker logs "${OCI_PRIVATE_REGISTRY}" >&2 || true
+    return 1
+  fi
+
+  export OCI_PUBLIC_IMAGE_URL="oci://${IP_ADDRESS}:5000/bmo-e2e/cirros:${CIRROS_VERSION}"
+  docker run --rm --network host -w /images -v "${IMAGE_DIR}:/images:ro" "${oras_image}" \
+    push --no-tty --plain-http --artifact-type application/vnd.metal3.disk-image \
+    --annotation "disktype=${disk_format}" \
+    "${IP_ADDRESS}:5000/bmo-e2e/cirros:${CIRROS_VERSION}" \
+    "${IMAGE_FILE}:application/octet-stream"
+
+  private_ref="${IP_ADDRESS}:5001/bmo-e2e/cirros:${CIRROS_VERSION}"
+  set +x
+  printf '%s' "${OCI_REGISTRY_PASSWORD}" | docker run --rm -i --network host -w /images \
+    -v "${IMAGE_DIR}:/images:ro" "${oras_image}" push --no-tty --plain-http \
+    --artifact-type application/vnd.metal3.disk-image --annotation "disktype=${disk_format}" \
+    --username "${OCI_REGISTRY_USER}" --password-stdin \
+    "${private_ref}" "${IMAGE_FILE}:application/octet-stream"
+  private_digest="$(printf '%s' "${OCI_REGISTRY_PASSWORD}" | docker run --rm -i --network host \
+    "${oras_image}" manifest fetch --descriptor --plain-http \
+    --username "${OCI_REGISTRY_USER}" --password-stdin "${private_ref}" | \
+    jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$"))')"
+  set -x
+  export OCI_PRIVATE_IMAGE_URL="oci://${IP_ADDRESS}:5001/bmo-e2e/cirros@${private_digest}"
+}
+
+setup_oci_registries
 
 # Generate ssh key pair for verifying provisioned BMHs
 if [[ ! -f "${IMAGE_DIR}/ssh_testkey" ]]; then

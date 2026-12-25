@@ -5,6 +5,10 @@ metadata:
   namespace: baremetal-operator-system
 spec:
   version: "latest"
+  extraConfig:
+  - group: oci
+    name: permit_fallback_to_http_transport
+    value: "true"
   networking:
     dhcp:
       rangeBegin: "192.168.222.100"

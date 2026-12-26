@@ -381,14 +381,30 @@ func (r *HostFirmwareSettingsReconciler) getOrCreateFirmwareSchema(ctx context.C
 // SetupWithManager sets up the controller with the Manager.
 func (r *HostFirmwareSettingsReconciler) SetupWithManager(mgr ctrl.Manager, maxConcurrentReconcile int) error {
 	return ctrl.NewControllerManagedBy(mgr).
-		For(&metal3api.HostFirmwareSettings{}).
+		For(&metal3api.HostFirmwareSettings{}, builder.WithPredicates(predicate.Funcs{
+			UpdateFunc: r.updateEventHandler,
+		})).
 		WithOptions(controller.Options{MaxConcurrentReconciles: maxConcurrentReconcile}).
-		WithEventFilter(
-			predicate.Funcs{
-				UpdateFunc: r.updateEventHandler,
-			}).
-		Watches(&metal3api.BareMetalHost{}, &handler.EnqueueRequestForObject{}, builder.Predicates{}).
+		Watches(&metal3api.BareMetalHost{}, &handler.EnqueueRequestForObject{}, builder.WithPredicates(predicate.Funcs{
+			UpdateFunc: func(e event.UpdateEvent) bool {
+				return r.updateEventHandler(e) || hostActivityChanged(e)
+			},
+		})).
 		Complete(r)
+}
+
+// hostActivityChanged reports a BareMetalHost status update that can mean Ironic
+// now has other firmware data, e.g. because cleaning or servicing has finished.
+// Such updates do not change the generation.
+func hostActivityChanged(e event.UpdateEvent) bool {
+	oldHost, oldOK := e.ObjectOld.(*metal3api.BareMetalHost)
+	newHost, newOK := e.ObjectNew.(*metal3api.BareMetalHost)
+	if !oldOK || !newOK {
+		return false
+	}
+
+	return oldHost.Status.Provisioning.State != newHost.Status.Provisioning.State ||
+		oldHost.Status.OperationalStatus != newHost.Status.OperationalStatus
 }
 
 // updateEventHandler ensures no reconciliation happens for unimportant changes like finalizers or annotations.

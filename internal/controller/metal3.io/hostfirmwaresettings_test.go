@@ -15,6 +15,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	fakeclient "sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/event"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 )
 
@@ -685,4 +686,24 @@ func TestValidateHostFirmwareSettings(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestHostActivityChanged(t *testing.T) {
+	host := func(state metal3api.ProvisioningState, status metal3api.OperationalStatus) *metal3api.BareMetalHost {
+		bmh := &metal3api.BareMetalHost{}
+		bmh.Status.Provisioning.State = state
+		bmh.Status.OperationalStatus = status
+		return bmh
+	}
+	servicing := host(metal3api.StateProvisioned, metal3api.OperationalStatusServicing)
+	serviced := host(metal3api.StateProvisioned, metal3api.OperationalStatusOK)
+	preparing := host(metal3api.StatePreparing, metal3api.OperationalStatusOK)
+	available := host(metal3api.StateAvailable, metal3api.OperationalStatusOK)
+
+	assert.True(t, hostActivityChanged(event.UpdateEvent{ObjectOld: servicing, ObjectNew: serviced}), "servicing finished")
+	assert.True(t, hostActivityChanged(event.UpdateEvent{ObjectOld: preparing, ObjectNew: available}), "cleaning finished")
+	assert.False(t, hostActivityChanged(event.UpdateEvent{ObjectOld: available, ObjectNew: available.DeepCopy()}))
+	assert.False(t, hostActivityChanged(event.UpdateEvent{
+		ObjectOld: &metal3api.HostFirmwareSettings{}, ObjectNew: &metal3api.HostFirmwareSettings{},
+	}), "not a host")
 }

@@ -87,6 +87,8 @@ intervals:
   force-detach/wait-ironic-state: [ "2m", "2s" ]
   default/wait-secret-deletion: [ "1m", "1s" ]
   default/wait-connect-ssh: [ "2m", "10s" ]
+  # Starts when the BMH enters inspecting, so it must also cover the IPA boot.
+  inspection/wait-connect-ssh: [ "10m", "5s" ]
   default/wait-externally-provisioned: [ "1m", "10ms" ]
   default/wait-servicing: [ "1m", "100ms" ]
   default/wait-firmware-settings: [ "15m", "1s" ]

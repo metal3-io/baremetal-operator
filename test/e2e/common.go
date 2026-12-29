@@ -21,6 +21,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	metal3api "github.com/metal3-io/baremetal-operator/apis/metal3.io/v1alpha1"
 	irsov1alpha1 "github.com/metal3-io/ironic-standalone-operator/api/v1alpha1"
@@ -55,6 +56,9 @@ const (
 	filePerm644 = 0644
 	filePerm750 = 0750
 	filePerm755 = 0755
+
+	// sshDialTimeout limits how long one SSH dial attempt may take.
+	sshDialTimeout = 10 * time.Second
 )
 
 // vmLogPositions tracks the last read position for each VM's serial log.
@@ -530,7 +534,9 @@ func IsBootedFromDisk(client *ssh.Client) (bool, error) {
 	return bootedFromDisk, nil
 }
 
-func EstablishSSHConnection(e2eConfig *Config, ipAddress string) *ssh.Client {
+// sshClientConfig returns the address and client configuration for SSHing
+// into ipAddress with the e2e test key.
+func sshClientConfig(e2eConfig *Config, ipAddress string) (string, *ssh.ClientConfig) {
 	user := e2eConfig.GetVariable("SSH_USERNAME")
 	keyPath := e2eConfig.GetVariable("SSH_PRIV_KEY")
 	key, err := os.ReadFile(keyPath)
@@ -546,8 +552,15 @@ func EstablishSSHConnection(e2eConfig *Config, ipAddress string) *ssh.Client {
 		HostKeyCallback: ssh.InsecureIgnoreHostKey(), // #nosec G106
 	}
 
+	return address, config
+}
+
+func EstablishSSHConnection(e2eConfig *Config, ipAddress string) *ssh.Client {
+	address, config := sshClientConfig(e2eConfig, ipAddress)
+
 	var client *ssh.Client
 	Eventually(func() error {
+		var err error
 		client, err = ssh.Dial("tcp", address, config)
 		return err
 	}, e2eConfig.GetIntervals("default", "wait-connect-ssh")...).Should(Succeed(), "Failed to establish SSH connection")
@@ -656,23 +669,36 @@ func effectiveKernelParam(cmdline, key string) string {
 // is hardcoded in the iPXE per-node template but not in kernel_append_params,
 // so its presence confirms iPXE boot and its absence (combined with "nofb")
 // confirms virtual media boot.
-func VerifyIronicManagedBoot(e2eConfig *Config, bmcAddress, ipAddress string) {
+//
+// Call it while the BMH is inspecting: BMO powers the host off as soon as it
+// becomes available. The intervals must cover the time IPA needs to boot.
+func VerifyIronicManagedBoot(ctx context.Context, e2eConfig *Config, bmcAddress, ipAddress string, intervals ...interface{}) {
 	Logf("Verifying IPA boot source by SSHing into IPA at %s", ipAddress)
 
-	client := EstablishSSHConnection(e2eConfig, ipAddress)
-	defer func() {
-		if client != nil {
-			client.Close()
-		}
-	}()
+	address, config := sshClientConfig(e2eConfig, ipAddress)
+	// The host may still be in firmware or booting IPA, so do not let one
+	// dial attempt hang on a host that does not answer.
+	dialer := &net.Dialer{Timeout: sshDialTimeout}
 
 	var cmdline string
 	Eventually(func(g Gomega) {
+		// Dial on every attempt: a connection closed by an IPA shutdown
+		// cannot be reused.
+		deadline := time.Now().Add(sshDialTimeout)
+		conn, err := dialer.DialContext(ctx, "tcp", address)
+		g.Expect(err).NotTo(HaveOccurred(), "Cannot establish TCP connection to IPA")
+		defer conn.Close()
+		g.Expect(conn.SetDeadline(deadline)).To(Succeed(), "Failed to set IPA SSH deadline")
+		sshConn, channels, requests, err := ssh.NewClientConn(conn, address, config)
+		g.Expect(err).NotTo(HaveOccurred(), "Failed to connect to IPA via SSH")
+		client := ssh.NewClient(sshConn, channels, requests)
+		defer client.Close()
+
 		output, err := executeSSHCommand(client, "cat /proc/cmdline")
 		g.Expect(err).NotTo(HaveOccurred(), "Failed to read /proc/cmdline from IPA via SSH")
 		cmdline = strings.TrimSpace(output)
 		g.Expect(cmdline).NotTo(BeEmpty())
-	}, e2eConfig.GetIntervals("default", "wait-connect-ssh")...).Should(Succeed())
+	}, intervals...).Should(Succeed())
 
 	Logf("IPA kernel command line: %s", cmdline)
 

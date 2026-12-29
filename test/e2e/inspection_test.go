@@ -269,19 +269,22 @@ var _ = Describe("Inspection", Label("required", "inspection", "ironic"), func()
 			State:  metal3api.StateInspecting,
 		}, e2eConfig.GetIntervals(specName, "wait-inspecting")...)
 
+		// BMO powers the host off once it becomes available (spec.online is
+		// false), which stops IPA. Check while IPA is still running.
+		if e2eConfig.GetVariable("SSH_CHECK_PROVISIONED") == "true" {
+			By("verifying IPA booted from the expected Ironic-managed boot source")
+			VerifyIronicManagedBoot(ctx, e2eConfig, bmc.Address, bmc.IPAddress,
+				e2eConfig.GetIntervals(specName, "wait-connect-ssh")...)
+		} else {
+			Logf("WARNING: Skipping boot source verification since SSH_CHECK_PROVISIONED != true")
+		}
+
 		By("waiting for the BMH to become available")
 		WaitForBmhInProvisioningState(ctx, WaitForBmhInProvisioningStateInput{
 			Client: clusterProxy.GetClient(),
 			Bmh:    bmh,
 			State:  metal3api.StateAvailable,
 		}, e2eConfig.GetIntervals(specName, "wait-available")...)
-
-		if e2eConfig.GetVariable("SSH_CHECK_PROVISIONED") == "true" {
-			By("verifying IPA booted from the expected Ironic-managed boot source")
-			VerifyIronicManagedBoot(e2eConfig, bmc.Address, bmc.IPAddress)
-		} else {
-			Logf("WARNING: Skipping boot source verification since SSH_CHECK_PROVISIONED != true")
-		}
 
 		if e2eConfig.GetBoolVariable("DEPLOY_IRONIC") {
 			getMacList := func(ports []ironicPort.Port) []string {

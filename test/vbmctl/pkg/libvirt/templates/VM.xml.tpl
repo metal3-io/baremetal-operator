@@ -76,6 +76,7 @@
       <mac address='{{ .MACAddress }}'/>
       <source network='{{ .Network }}'/>
       <model type='virtio' />
+      <rom enabled='no'/>
     </interface>
     {{- end }}
     <serial type='pty'>
